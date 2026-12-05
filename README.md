@@ -1,4 +1,4 @@
-# Tyrion Cuthbert: Attorney of the Arcane – Larger Text (and Quality of Life Improvements) Mod
+# Tyrion Cuthbert: Attorney of the Arcane – Larger Text and Quality of Life Improvements Mod
 
 Makes the game's text easier to read on small screens such as the Steam Deck, and adds quality-of-life improvements and bug fixes:
 
