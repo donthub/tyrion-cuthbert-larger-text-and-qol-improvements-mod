@@ -680,8 +680,9 @@ void set_font_size(Ui &ui, Handle go, float size) {
 // FR-UI-0d for the flowed description: finds the largest size in
 // [floor, target] at which the height `layout()` needs fits into `available`,
 // and leaves all parts laid out at that size (same size in both, FR-UI-23).
-void fit_description(Ui &ui, std::initializer_list<Handle> texts, float target, float floor, float available,
-                     const std::function<float()> &layout) {
+// Returns that size.
+float fit_description(Ui &ui, std::initializer_list<Handle> texts, float target, float floor, float available,
+                      const std::function<float()> &layout) {
     std::vector<Handle> parts(texts);
     auto measure = [&](float size) {
         for (Handle t : parts) set_font_size(ui, t, size);
@@ -690,11 +691,102 @@ void fit_description(Ui &ui, std::initializer_list<Handle> texts, float target, 
     // No usable measure yet (e.g. before the first layout): keep the enlarged size.
     if (!(available > 0.0f)) {
         measure(target);
-        return;
+        return target;
     }
     float size = layout::largest_fitting(target, floor, [&](float s) { return measure(s) <= available + 0.5f; });
     measure(size);
+    return size;
 }
+
+// When a flowed description is fitted again (FR-UI-0d). A fit runs when the
+// text changes (by content: a text the game set with TMP's SetText gives a new
+// string object at each read), when the caller's layout changed, and as a
+// recheck every 30 frames; the recheck fits only when something the fit
+// depends on changed, so the text never changes size while nothing else did.
+// If fits swing back to the size of two fits ago (the game's layout reacting to
+// the fit), the smaller size is kept until the text or the layout changes.
+class FitState {
+  public:
+    static constexpr int kRecheckFrames = 30;
+
+    // Once per frame. What calls for a look at the layout ("text", "layout",
+    // "recheck"), or nullptr.
+    const char *trigger(Ui &ui, Handle head, bool layout_changed) {
+        const char *why = nullptr;
+        const void *id = ui.text_identity(head, Comp::Tmp);
+        if (id != identity_) {
+            identity_ = id;
+            std::string text = ui.text(head, Comp::Tmp);
+            if (text != text_) {
+                text_ = std::move(text);
+                why = "text";
+            }
+        }
+        if (!why && layout_changed) why = "layout";
+        if (why) {
+            // Fit from scratch.
+            fitted_ = false;
+            holding_ = false;
+            sizes_.clear();
+        } else if (++frames_ < kRecheckFrames) {
+            return nullptr;
+        }
+        frames_ = 0;
+        return why ? why : "recheck";
+    }
+
+    // Whether to fit with these inputs; `shown` is the description's current
+    // size. Not while a swing is held, nor when the inputs and the size are
+    // those of the last fit.
+    bool wanted(const std::vector<float> &inputs, float shown) {
+        if (holding_) return false;
+        if (fitted_ && near(shown, size_) && same(inputs, inputs_)) return false;
+        inputs_ = inputs;
+        return true;
+    }
+
+    // The size a fit chose; returns the size to show. Logs the fit, and the
+    // swing once when it is held.
+    float settle(float size, const char *why, const Context &ctx, const std::string &key) {
+        sizes_.push_back(size);
+        if (sizes_.size() > 3) sizes_.erase(sizes_.begin());
+        float keep = size;
+        if (sizes_.size() == 3 && near(sizes_[0], sizes_[2], 0.05f) && !near(sizes_[1], sizes_[2], 0.05f)) {
+            holding_ = true;
+            keep = std::min(sizes_[1], sizes_[2]);
+        }
+        fitted_ = true;
+        size_ = keep;
+        if (ctx.shared.debug) {
+            char buf[64];
+            std::snprintf(buf, sizeof(buf), "%.2f", static_cast<double>(keep));
+            std::string line = key + ": fit (" + why + ") size " + buf + " inputs";
+            for (float v : inputs_) {
+                std::snprintf(buf, sizeof(buf), " %.1f", static_cast<double>(v));
+                line += buf;
+            }
+            ctx.shared.debug(line);
+            if (holding_) ctx.shared.debug(key + ": fit oscillation, holding " + line.substr(line.find("size ") + 5));
+        }
+        return keep;
+    }
+
+  private:
+    static bool same(const std::vector<float> &a, const std::vector<float> &b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (!near(a[i], b[i], 0.5f)) return false;
+        return true;
+    }
+
+    const void *identity_ = nullptr;
+    std::string text_;
+    int frames_ = kRecheckFrames;  // the first frame looks
+    bool fitted_ = false, holding_ = false;
+    float size_ = 0;
+    std::vector<float> inputs_;
+    std::vector<float> sizes_;  // the last fits' sizes, oldest first
+};
 
 // Bottom edge of a rect, measured up from its parent's bottom (parent height `h`).
 float bottom_edge(const RectData &r, float h) {
@@ -811,12 +903,11 @@ class EvidenceMenuUnit : public Unit {
             ui.set_rect(info, i);
         }
 
-        // Re-measure only when the text or the available width changed.
-        const void *id = ui.text_identity(head, Comp::Tmp);
-        if (id != last_text_ || !near(width, last_width_, 0.5f) || ++frames_ >= 30) {
-            last_text_ = id;
-            last_width_ = width;
-            frames_ = 0;
+        // Re-measure when the text or the available width changed, and
+        // fit again when anything the fit depends on changed (FitState).
+        bool width_changed = !near(width, last_width_, 0.5f);
+        last_width_ = width;
+        if (const char *why = fit_.trigger(ui, head, width_changed)) {
             // FR-UI-25/26: details and View stack below the name, beside the
             // picture; the description starts below them.
             float fields_h = sync_rows(ui, fields, "Item Field Names", "Item Field Values", orig.fields_spacing);
@@ -836,9 +927,14 @@ class EvidenceMenuUnit : public Unit {
             float below = std::max(0.0f, bottom_edge(ui.rect(top), base_h) - bottom_edge(orig.description, base_h));
             float extra = picture_w + pad;
             const TmpSize &o = orig.description_text;
-            fit_description(ui, {head, continuation, probe}, layout::scale_tmp(o, ctx.settings.scale, true).font_size,
-                            layout::fit_floor(o), row_h + below,
-                            [&] { return flow_description(ui, head, continuation, probe, y, row_h, pad, extra); });
+            float target = layout::scale_tmp(o, ctx.settings.scale, true).font_size;
+            float floor = layout::fit_floor(o);
+            float shown = static_cast<float>(ui.get(head, Comp::Tmp, Prop::TmpFontSize));
+            if (!fit_.wanted({width, pad, picture_w, fields_h, y, row_h, below, target}, shown)) return;
+            auto flow = [&] { return flow_description(ui, head, continuation, probe, y, row_h, pad, extra); };
+            float size = fit_description(ui, {head, continuation, probe}, target, floor, row_h + below, flow);
+            float keep = fit_.settle(size, why, ctx, key());
+            if (!near(keep, size)) fit_description(ui, {head, continuation, probe}, keep, keep, row_h + below, flow);
         }
     }
 
@@ -853,9 +949,8 @@ class EvidenceMenuUnit : public Unit {
         float name_bottom = 0;
     };
     std::optional<Originals> orig_;
-    const void *last_text_ = nullptr;
     float last_width_ = -1;
-    int frames_ = 0;
+    FitState fit_;
 };
 
 // ---------------------------------------------------------------------------
@@ -1040,10 +1135,7 @@ class NotificationUnit : public Unit {
             pad_ = pad;
             ui.set_rect(info, info_rect());
         }
-        const void *id = ui.text_identity(head, Comp::Tmp);
-        if (id != last_text_ || pad_changed || ++frames_ >= 30) {
-            last_text_ = id;
-            frames_ = 0;
+        if (const char *why = fit_.trigger(ui, head, pad_changed)) {
             const Originals &o = *orig_;
             // FR-UI-34: details below the name, beside the picture; the
             // description starts below them.
@@ -1077,9 +1169,13 @@ class NotificationUnit : public Unit {
                 return total + (shown > 1 ? spacing * static_cast<float>(shown - 1) : 0.0f);
             };
             float available = layout::max_panel_height(o.window.anchorMin.y, o.window.anchoredPosition.y, o.window.pivot.y);
-            fit_description(ui, {head, continuation, probe},
-                            layout::scale_tmp(o.description_text, ctx.settings.scale, false).font_size,
-                            layout::fit_floor(o.description_text), available, panel_height);
+            float target = layout::scale_tmp(o.description_text, ctx.settings.scale, false).font_size;
+            float floor = layout::fit_floor(o.description_text);
+            float shown = static_cast<float>(ui.get(head, Comp::Tmp, Prop::TmpFontSize));
+            if (!fit_.wanted({pad_, fields_h, y, available, target}, shown)) return;
+            float size = fit_description(ui, {head, continuation, probe}, target, floor, available, panel_height);
+            float keep = fit_.settle(size, why, ctx, key());
+            if (!near(keep, size)) fit_description(ui, {head, continuation, probe}, keep, keep, available, panel_height);
         }
     }
 
@@ -1117,8 +1213,7 @@ class NotificationUnit : public Unit {
 
     std::optional<Originals> orig_;
     float pad_ = kPictureGap;
-    const void *last_text_ = nullptr;
-    int frames_ = 0;
+    FitState fit_;
 };
 
 }  // namespace

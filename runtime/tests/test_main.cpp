@@ -760,7 +760,7 @@ TEST(evidence_menu_layout_and_overflow) {
     CHECK(!cont->active);
     // Overflow: shown and sized to the rendered text.
     ui.overflowing.insert(head);
-    head->comps[Comp::LayoutElement];  // changes the text identity in the fake
+    ui.new_text(head);
     rt.on_frame(ui);
     CHECK(cont->active);
     CHECK_NEAR(cont->rect.sizeDelta.y, 40);
@@ -796,7 +796,7 @@ TEST(evidence_menu_layout_and_overflow) {
     // the description still starts below the picture's padding, at -190.
     for (const char *label : {"Item Field Names", "Item Field Values"})
         ui.path(fields, std::string("Item Field (1)/") + label)->comps[Comp::Tmp][Prop::TmpFontSize] = 0;
-    head->text_version++;  // new text
+    ui.new_text(head);
     rt.on_frame(ui);
     CHECK_NEAR(fields->rect.sizeDelta.y, 36);
     CHECK_NEAR(view->rect.anchoredPosition.y, -106);
@@ -809,7 +809,7 @@ TEST(evidence_menu_layout_and_overflow) {
     // description starts below it, beside the picture.
     for (const char *label : {"Item Field Names", "Item Field Values"})
         ui.path(fields, std::string("Item Field/") + label)->comps[Comp::Tmp][Prop::TmpFontSize] = 0;
-    head->text_version++;  // new text
+    ui.new_text(head);
     rt.on_frame(ui);
     CHECK_NEAR(fields->rect.sizeDelta.y, 0);
     CHECK_NEAR(view->rect.anchoredPosition.y, -60);
@@ -830,7 +830,7 @@ TEST(evidence_menu_layout_and_overflow) {
     // 120 + 3 * 1.2 * size + ceil(10 * 1.2 * size + 0.5) <= 500.5, so about
     // 24.29, below the enlarged 36 and above the game's own minimum of 18.
     cont->text_lines = 10;
-    head->comps[Comp::Button];  // new text
+    ui.new_text(head);
     rt.on_frame(ui);
     double fitted = head->comps[Comp::Tmp][Prop::TmpFontSize];
     CHECK(fitted <= 24.30 && fitted > 24.29 - 0.5);
@@ -842,12 +842,12 @@ TEST(evidence_menu_layout_and_overflow) {
     CHECK(120 + 3 * 1.2 * fitted + cont_h <= 500.5);
     // Far too long: never below the game's own minimum.
     cont->text_lines = 40;
-    head->comps[Comp::AspectFitter];
+    ui.new_text(head);
     rt.on_frame(ui);
     CHECK_NEAR(head->comps[Comp::Tmp][Prop::TmpFontSize], 18);
     // Short again: back to the enlarged size.
     cont->text_lines = 2;
-    head->comps.erase(Comp::AspectFitter);
+    ui.new_text(head);
     rt.on_frame(ui);
     CHECK_NEAR(head->comps[Comp::Tmp][Prop::TmpFontSize], 36);
 
@@ -920,7 +920,10 @@ TEST(evidence_notification_layout) {
     ui.path(fields, "Item Field (2)")->active = false;
     ui.path(fields, "Item Field (1)/Item Field Names")->comps[Comp::Tmp][Prop::TmpFontSize] = 0;
     ui.path(fields, "Item Field (1)/Item Field Values")->comps[Comp::Tmp][Prop::TmpFontSize] = 0;
+    // The text stays the same: the recheck (every 30 frames) picks the rows up.
     rt.on_frame(ui);
+    CHECK_NEAR(fields->rect.sizeDelta.y, 216);
+    for (int i = 0; i < 29; ++i) rt.on_frame(ui);
     CHECK_NEAR(ui.path(fields, "Item Field (1)")->rect.sizeDelta.y, 0);
     CHECK_NEAR(fields->rect.sizeDelta.y, 72);
     CHECK_NEAR(head->rect.anchoredPosition.y, -295);
@@ -934,7 +937,7 @@ TEST(evidence_notification_layout) {
     Node *row0 = ui.path(fields, "Item Field");
     ui.path(row0, "Item Field Names")->comps[Comp::Tmp][Prop::TmpFontSize] = 0;
     ui.path(row0, "Item Field Values")->comps[Comp::Tmp][Prop::TmpFontSize] = 0;
-    head->text_version++;  // new text
+    ui.new_text(head);
     rt.on_frame(ui);
     CHECK_NEAR(fields->rect.sizeDelta.y, 0);
     CHECK_NEAR(head->rect.anchoredPosition.y, -110);
@@ -951,7 +954,7 @@ TEST(evidence_notification_layout) {
     ui.path(row0, "Item Field Values")->comps[Comp::Tmp][Prop::TmpFontSize] = 60;
     ui.overflowing.insert(head);
     cont->text_lines = 13;
-    head->comps[Comp::Button];  // new text
+    ui.new_text(head);
     rt.on_frame(ui);
     CHECK(cont->active);
     CHECK_NEAR(fields->rect.sizeDelta.y, 72);
@@ -963,13 +966,85 @@ TEST(evidence_notification_layout) {
     CHECK(top->rect.sizeDelta.y <= 877.5);
     // Short text keeps the enlarged size; far too long stops at the original 24.
     cont->text_lines = 2;
-    head->comps[Comp::AspectFitter];
+    ui.new_text(head);
     rt.on_frame(ui);
     CHECK_NEAR(head->comps[Comp::Tmp][Prop::TmpFontSize], 48);
     cont->text_lines = 100;
-    head->comps.erase(Comp::AspectFitter);
+    ui.new_text(head);
     rt.on_frame(ui);
     CHECK_NEAR(head->comps[Comp::Tmp][Prop::TmpFontSize], 24);
+}
+
+TEST(evidence_menu_same_text_new_identity_keeps_size) {
+    // FR-UI-0d: a text the game set with TMP's SetText gives a new string
+    // object at each read. Same content: no new fit, nothing is written.
+    FakeUi ui;
+    MemLog log;
+    Runtime rt(settings(1.5), log);
+    Node *menu = make_menu(ui);
+    rt.on_instance(ui, Target::ItemMenu, menu);
+    Node *info = ui.path(menu, "Container/Right/Container/Top/Item Info");
+    Node *head = ui.path(info, "Description");
+    Node *cont = ui.path(info, "LTM Description Continuation");
+    ui.overflowing.insert(head);
+    cont->text_lines = 10;
+    ui.new_text(head);
+    rt.on_frame(ui);
+    double fitted = head->comps[Comp::Tmp][Prop::TmpFontSize];
+    CHECK(fitted < 36);
+    CHECK(log.count("evidence_menu: fit (text)") == 1);
+    RectData head_rect = head->rect, cont_rect = cont->rect;
+    int sets = ui.sets;
+    for (int i = 0; i < 90; ++i) {  // includes three rechecks
+        head->text_version++;
+        rt.on_frame(ui);
+    }
+    CHECK(ui.sets == sets);
+    CHECK_NEAR(head->comps[Comp::Tmp][Prop::TmpFontSize], fitted);
+    CHECK_NEAR(head->rect.sizeDelta.y, head_rect.sizeDelta.y);
+    CHECK_NEAR(cont->rect.anchoredPosition.y, cont_rect.anchoredPosition.y);
+    CHECK(log.count("evidence_menu: fit") == 1);
+    // Something else changed the size: the recheck fits again.
+    head->comps[Comp::Tmp][Prop::TmpFontSize] = 36;
+    for (int i = 0; i < 30; ++i) rt.on_frame(ui);
+    CHECK_NEAR(head->comps[Comp::Tmp][Prop::TmpFontSize], fitted);
+}
+
+TEST(evidence_menu_fit_oscillation_is_held) {
+    // FR-UI-0d: when the game's layout reacts to the fitted size (here: more
+    // room below the picture row while the text is small), fits would swing
+    // between two sizes. The smaller one is kept until the text changes.
+    struct SwingUi : FakeUi {
+        Node *top = nullptr, *head = nullptr;
+        RectData rect(Handle go) override {
+            RectData r = FakeUi::rect(go);
+            if (top && go == top && head->comps[Comp::Tmp][Prop::TmpFontSize] < 30) r.anchoredPosition.y += 400;
+            return r;
+        }
+    } ui;
+    MemLog log;
+    Runtime rt(settings(1.5), log);
+    Node *menu = make_menu(ui);
+    rt.on_instance(ui, Target::ItemMenu, menu);
+    Node *info = ui.path(menu, "Container/Right/Container/Top/Item Info");
+    ui.top = ui.path(menu, "Container/Right/Container/Top");
+    ui.head = ui.path(info, "Description");
+    Node *cont = ui.path(info, "LTM Description Continuation");
+    ui.overflowing.insert(ui.head);
+    cont->text_lines = 10;
+    ui.new_text(ui.head);
+    std::vector<double> sizes;
+    for (int i = 0; i < 150; ++i) {
+        rt.on_frame(ui);
+        sizes.push_back(ui.head->comps[Comp::Tmp][Prop::TmpFontSize]);
+    }
+    CHECK(log.count("evidence_menu: fit oscillation, holding") == 1);
+    CHECK(sizes.back() < 30);
+    for (size_t i = 90; i < sizes.size(); ++i) CHECK_NEAR(sizes[i], sizes.back());
+    // A new text fits from scratch.
+    ui.new_text(ui.head);
+    rt.on_frame(ui);
+    CHECK(log.count("evidence_menu: fit (text)") == 2);
 }
 
 TEST(evidence_without_details_wraps_around_the_picture) {
@@ -986,7 +1061,7 @@ TEST(evidence_without_details_wraps_around_the_picture) {
     Node *head = ui.path(info, "Description");
     Node *cont = ui.path(info, "LTM Description Continuation");
     auto check_wraps = [&] {
-        head->text_version++;  // new entry
+        ui.new_text(head);  // new entry
         rt.on_frame(ui);
         CHECK_NEAR(fields->rect.sizeDelta.y, 0);
         CHECK_NEAR(ui.path(fields, "Item Field")->rect.sizeDelta.y, 0);
@@ -1013,7 +1088,7 @@ TEST(evidence_without_details_wraps_around_the_picture) {
     }
     // Details again: below the picture.
     set_texts("Found");
-    head->text_version++;
+    ui.new_text(head);
     rt.on_frame(ui);
     CHECK_NEAR(fields->rect.sizeDelta.y, 72);
     CHECK_NEAR(head->rect.sizeDelta.y, 0);

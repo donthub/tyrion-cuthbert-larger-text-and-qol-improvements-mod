@@ -291,8 +291,17 @@ Loading sequence:
     which the description, wrapped around the picture, ends above where the
     original description ended (evidence menu; the details and View button stay
     beside the picture, under the name) or the panel stays on screen (popup), by
-    bisection with `ForceMeshUpdate`. It runs only when the text or width
-    changes, plus every 30 frames.
+    bisection with `ForceMeshUpdate` (`FitState` in `core/features.cpp`). It
+    runs when the text or width (popup: padding) changes, plus a recheck every
+    30 frames that fits only when an input of the fit (widths, padding, detail
+    rows' height, start, picture row, room below, the shown size) changed, so
+    an unchanged layout is never written again. The text is compared by
+    content: a text the game sets with TMP's `SetText` gives a new string
+    object at each `text` read (seen on a People entry, where the description
+    then flickered every frame). If fits swing back to the size of two fits
+    ago (the game's layout reacting to the fitted size), the smaller size is
+    kept until the text or width changes (`fit oscillation, holding` at debug
+    level). Each fit is logged at debug level with its trigger and inputs.
 - **Description around the picture (FR-UI-22, FR-UI-33).** TextMesh Pro can't
   wrap one text box around a region, so the game's description component (the
   head, beside the picture) uses linked overflow into a continuation component

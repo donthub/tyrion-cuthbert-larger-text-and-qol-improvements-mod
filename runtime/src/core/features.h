@@ -1,5 +1,6 @@
 // The feature units: independently applied groups of UI changes.
 #pragma once
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -31,6 +32,8 @@ struct Shared {
     bool panels_enlarged = true;
     // Where the in-game settings tab saves to; nullptr: nowhere.
     ConfigStore *config = nullptr;
+    // Writes a debug-level line to the runtime log; empty: nowhere.
+    std::function<void(const std::string &)> debug;
 };
 
 struct Context {

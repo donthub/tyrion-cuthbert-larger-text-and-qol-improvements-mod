@@ -42,6 +42,7 @@ Runtime::Runtime(const Settings &settings, Log &log) : Runtime(settings, log, ma
 
 Runtime::Runtime(const Settings &settings, Log &log, std::vector<std::unique_ptr<Unit>> units)
     : settings_(settings), log_(log) {
+    shared_.debug = [this](const std::string &message) { log_.write(Level::Debug, message); };
     for (auto &u : units) {
         Slot slot;
         slot.key = u->key();

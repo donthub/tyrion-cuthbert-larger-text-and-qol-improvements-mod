@@ -213,6 +213,11 @@ class FakeUi : public Ui {
     void update_text(Handle go, Comp) override { ++N(go)->text_version; }
     const void *text_identity(Handle go, Comp) override { return reinterpret_cast<const void *>(N(go)->comps.size() + N(go)->text_version * 1000); }
     std::string text(Handle go, Comp) override { return N(go)->text; }
+    // The game assigns another text: new content and a new string object.
+    void new_text(Node *n) {
+        n->text += "+";
+        ++n->text_version;
+    }
     void show_text_until(Handle go, double t) override { shown_until[N(go)] = t; }
     std::map<Node *, double> shown_until;
     int enum_value(Handle go, Comp c, Prop p, const std::string &member) override {
