@@ -1,11 +1,11 @@
-# Tyrion Cuthbert: Attorney of the Arcane – Larger Text (and Quality of Life) Mod
+# Tyrion Cuthbert: Attorney of the Arcane – Larger Text and Quality of Life Improvements Mod
 ## Requirements Specification (reimplementation)
 
 | | |
 | --- | --- |
 | Status | Agreed draft, rev. 7: runtime injection, shrink to fit, details beside the picture, description below the picture when there are details and wrapped around it otherwise, padded picture, in-game settings tab (decisions in §14) |
 | Date | 2026-11-15 |
-| Source | Functionality of the existing `TyrionCuthbertLargerTextMod` project |
+| Source | Functionality of the existing `TyrionCuthbertImprovementsMod` project |
 | Purpose | Rebuild the mod from scratch. This document says **what** the mod must do; it does not prescribe code structure, implementation language, libraries or loader. |
 
 Requirement keywords: **shall** marks a requirement and **should** marks a recommendation. Each requirement has an ID (for example FR-UI-3) so it can be referenced in tests, reviews and discussions.
@@ -22,7 +22,7 @@ The mod makes the game's text and UI easier to read on small screens, especially
 - **Mechanism:** **runtime injection.** A runtime component is loaded automatically when the game starts and applies the changes in memory to the game's UI objects. The game's original files are **never modified**: the mod only adds files, and Uninstall removes them again. Neither a mod update nor a game update requires re-patching the game files. How the runtime component gets loaded (the *loader*) is left to implementation.
 - **Game technology note:** the game is built with Unity 6 using the IL2CPP scripting backend. The loader and runtime component must support that combination (see FR-RT-1, §13).
 - **Starting point:** the mod is installed on a fresh, unmodded game. Migrating installations of the original mod is out of scope (see FR-INST-6).
-- **Distribution:** the existing GitHub repository of the original mod (`donthub/tyrion-cuthbert-larger-text-mod`). This project's working solution replaces that repository's contents.
+- **Distribution:** the existing GitHub repository of the original mod (`donthub/tyrion-cuthbert-larger-text-and-qol-improvements-mod`). This project's working solution replaces that repository's contents.
 - **Host platforms:** Windows, and Linux / Steam Deck (where the Windows game runs through Proton).
 - **In scope:** the UI changes, the runtime component and its configuration, the installer, uninstaller, status check, platform launchers, the self-updater, release packaging and validation.
 - **Out of scope:** save files, modifying the game's original files, migrating the original mod, and guaranteed compatibility with other mods.
@@ -31,7 +31,7 @@ The mod makes the game's text and UI easier to read on small screens, especially
 | Term | Meaning |
 | --- | --- |
 | Game folder | The game's installation directory (Steam: *Manage → Browse local files*). |
-| Mod folder | The folder named `TyrionCuthbertLargerTextMod`, placed directly inside the game folder. It contains the scripts, config, manifest and log. |
+| Mod folder | The folder named `TyrionCuthbertImprovementsMod`, placed directly inside the game folder. It contains the scripts, config, manifest and log. |
 | Runtime component | The mod's code, which runs inside the game process and applies the UI changes. |
 | Loader | Whatever makes the runtime component load into the game at startup, e.g. a proxy library plus a loader framework, or a launcher. Its choice is left to implementation. |
 | Config | A human-editable settings file in the mod folder. The runtime component reads it at game start. |
@@ -264,7 +264,7 @@ All UI changes **shall** be scaled by the chosen *scale*. At runtime they **shal
 
 ## 9. Functional requirements – self-updater
 
-- **FR-UPD-1** The updater shall find the **latest stable** release in the project's GitHub repository (`donthub/tyrion-cuthbert-larger-text-mod`, see §1.2). It shall reject drafts, prereleases and tags that are not of the form `vMAJOR.MINOR.PATCH`.
+- **FR-UPD-1** The updater shall find the **latest stable** release in the project's GitHub repository (`donthub/tyrion-cuthbert-larger-text-and-qol-improvements-mod`, see §1.2). It shall reject drafts, prereleases and tags that are not of the form `vMAJOR.MINOR.PATCH`.
 - **FR-UPD-2** The updater shall select exactly one archive for the current platform (Windows or Linux / Steam Deck) by its expected name.
 - **FR-UPD-3** The asset's download URL shall point to this project's repository and the expected tag and name. Anything else shall be rejected.
 - **FR-UPD-4** Downloads shall have a timeout and a size limit. The download size shall match the release metadata. When the metadata includes a SHA-256 digest, the updater shall check it.

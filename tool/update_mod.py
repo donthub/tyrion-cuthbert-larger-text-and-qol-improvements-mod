@@ -33,11 +33,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import larger_text_mod as ltm  # noqa: E402  (shipped next to this file)
 from larger_text_mod import ModError  # noqa: E402
 
-REPO = "donthub/tyrion-cuthbert-larger-text-mod"
+REPO = "donthub/tyrion-cuthbert-larger-text-and-qol-improvements-mod"
 RELEASES_API_URL = "https://api.github.com/repos/{}/releases?per_page=100".format(REPO)
 RELEASES_PAGE_URL = "https://github.com/{}/releases".format(REPO)
 DOWNLOAD_PREFIX = "https://github.com/{}/releases/download/".format(REPO)
-USER_AGENT = "TyrionCuthbertLargerTextMod-updater"
+USER_AGENT = "TyrionCuthbertImprovementsMod-updater"
 TIMEOUT_SECONDS = 30
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_API_BYTES = 8 * 1024 * 1024

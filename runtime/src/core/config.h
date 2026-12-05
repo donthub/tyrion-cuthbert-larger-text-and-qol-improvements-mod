@@ -1,4 +1,4 @@
-// Settings read from TyrionCuthbertLargerTextMod/config.ini at game start.
+// Settings read from TyrionCuthbertImprovementsMod/config.ini at game start.
 #pragma once
 #include <map>
 #include <set>

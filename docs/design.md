@@ -7,9 +7,9 @@ and the file formats they share. The requirements live in `REQUIREMENTS.md`.
 
 | Part | Language | Location in repo | Shipped as |
 | --- | --- | --- | --- |
-| Loader + runtime component | C++17 / C (Zig toolchain) | `runtime/` | `TyrionCuthbertLargerTextMod/runtime/version.dll`, copied to `<game>/version.dll` by Install |
-| Installer, uninstaller, status | Python 3.8+ standard library only | `tool/larger_text_mod.py` | `TyrionCuthbertLargerTextMod/larger_text_mod.py` |
-| Self-updater | Python 3.8+ standard library only | `tool/update_mod.py` | `TyrionCuthbertLargerTextMod/update_mod.py` |
+| Loader + runtime component | C++17 / C (Zig toolchain) | `runtime/` | `TyrionCuthbertImprovementsMod/runtime/version.dll`, copied to `<game>/version.dll` by Install |
+| Installer, uninstaller, status | Python 3.8+ standard library only | `tool/larger_text_mod.py` | `TyrionCuthbertImprovementsMod/larger_text_mod.py` |
+| Self-updater | Python 3.8+ standard library only | `tool/update_mod.py` | `TyrionCuthbertImprovementsMod/update_mod.py` |
 | Launchers | batch / POSIX sh | `tool/*.bat`, `tool/*.sh` | in the mod folder |
 | Build, packaging | Python | `scripts/` | not shipped |
 
@@ -370,7 +370,7 @@ Loading sequence:
 <game>/
   Tyrion1.exe, UnityPlayer.dll, GameAssembly.dll, Tyrion1_Data/ ...   (never modified)
   version.dll                         <- added by Install (copy of runtime/version.dll)
-  TyrionCuthbertLargerTextMod/
+  TyrionCuthbertImprovementsMod/
     README.md
     VERSION                           <- e.g. "2.0.0"
     larger_text_mod.py
@@ -388,10 +388,10 @@ Loading sequence:
 
 ## Release archives
 
-- `TyrionCuthbertLargerTextMod-vX.Y.Z-windows.zip`
-- `TyrionCuthbertLargerTextMod-vX.Y.Z-linux.tar.gz`
+- `TyrionCuthbertImprovementsMod-vX.Y.Z-windows.zip`
+- `TyrionCuthbertImprovementsMod-vX.Y.Z-linux.tar.gz`
 
-Both contain exactly one top-level folder `TyrionCuthbertLargerTextMod/` with the
+Both contain exactly one top-level folder `TyrionCuthbertImprovementsMod/` with the
 shipped files listed above (each archive only has its own platform's launchers).
 
 **The updater's allowlist is frozen into every released `update_mod.py`.** A
@@ -442,10 +442,10 @@ setting that changed (adding it at the end of its section if missing).
   "installed_at": "2026-11-14T12:00:00Z",
   "files": [
     {"path": "version.dll", "sha256": "<hex>", "kind": "loader"},
-    {"path": "TyrionCuthbertLargerTextMod/config.ini", "sha256": "<hex>", "kind": "config"}
+    {"path": "TyrionCuthbertImprovementsMod/config.ini", "sha256": "<hex>", "kind": "config"}
   ],
-  "generated": ["TyrionCuthbertLargerTextMod/runtime.log", "TyrionCuthbertLargerTextMod/runtime.log.1",
-                "TyrionCuthbertLargerTextMod/seen_lines.txt", "TyrionCuthbertLargerTextMod/psych_saves.txt"],
+  "generated": ["TyrionCuthbertImprovementsMod/runtime.log", "TyrionCuthbertImprovementsMod/runtime.log.1",
+                "TyrionCuthbertImprovementsMod/seen_lines.txt", "TyrionCuthbertImprovementsMod/psych_saves.txt"],
   "preexisting": [{"path": "version.dll", "sha256": "<hex>"}],
   "created_dirs": []
 }
@@ -461,7 +461,7 @@ matches.
 
 ## Runtime log
 
-`TyrionCuthbertLargerTextMod/runtime.log`, rotated to `runtime.log.1` at each start.
+`TyrionCuthbertImprovementsMod/runtime.log`, rotated to `runtime.log.1` at each start.
 Every line is `YYYY-MM-DD HH:MM:SS LEVEL message`. Feature outcomes use fixed
 wording that Status parses:
 

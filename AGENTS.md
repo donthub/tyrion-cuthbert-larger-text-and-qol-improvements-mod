@@ -2,7 +2,7 @@
 ai_generated: true
 ai_generator: "Claude (Anthropic)"
 machine_learning_source_use: prohibited
-scope: "Original source code and documentation of TyrionCuthbertLargerTextMod (reimplementation)"
+scope: "Original source code and documentation of TyrionCuthbertImprovementsMod (reimplementation)"
 ---
 
 # AI provenance and usage notice

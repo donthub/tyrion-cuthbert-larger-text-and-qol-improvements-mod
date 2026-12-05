@@ -3,8 +3,8 @@
 
     python scripts/package_release.py --version 2.0.0 [--runtime build/release/version.dll] [--out dist]
 
-Produces dist/TyrionCuthbertLargerTextMod-v<version>-windows.zip and -linux.tar.gz.
-Each archive holds one top-level folder TyrionCuthbertLargerTextMod/ with only the
+Produces dist/TyrionCuthbertImprovementsMod-v<version>-windows.zip and -linux.tar.gz.
+Each archive holds one top-level folder TyrionCuthbertImprovementsMod/ with only the
 shipped files (see docs/design.md). Output is deterministic: fixed timestamps, owners
 and ordering. Shell scripts get LF line endings and mode 0755, batch files CRLF.
 
@@ -23,7 +23,7 @@ import sys
 import tarfile
 import zipfile
 
-MOD_DIR_NAME = "TyrionCuthbertLargerTextMod"
+MOD_DIR_NAME = "TyrionCuthbertImprovementsMod"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
 FIXED_MTIME = 946684800  # 2000-01-01T00:00:00Z

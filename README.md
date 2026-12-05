@@ -1,4 +1,4 @@
-# Tyrion Cuthbert: Attorney of the Arcane – Larger Text (and Quality of Life) Mod
+# Tyrion Cuthbert: Attorney of the Arcane – Larger Text (and Quality of Life Improvements) Mod
 
 Makes the game's text easier to read on small screens such as the Steam Deck, and adds quality-of-life improvements and bug fixes:
 
@@ -16,8 +16,8 @@ Makes the game's text easier to read on small screens such as the Steam Deck, an
 - **Investigation shortcuts:** Start opens the menus from the Examine/Talk/Move/Present/Menus choice, as in dialogue, and B acts as *Back* on the *Talk* screen and as *Cancel* on the *Move* screen. Going back to the choice (from Examine, Talk, Move, Present or Menus) keeps the option you used selected, instead of the first one; after travelling with *Move* or loading a game, the game's default is selected.
 - **Evidence menu with a controller:** Y presents the selected evidence (instead of RB), and the button icon shows Y. LB and RB switch between Clues, Spells and People (wrapping around). Keyboard and mouse are unchanged.
 - **Autoplay delay:** with the game's *Autoplay* on, the mod waits longer after a line has finished before the next one starts: +1 s by default, from *Game default* up to +5 s in the Mod tab (*Autoplay Delay*), or up to 10 s in the config.
-- **Skip read text:** hold LT, Ctrl or the middle mouse button, or hold the mouse on the new *skip* button on the dialogue box (its icon shows LT with a controller), to skip lines you have already read, in this or any other save and playthrough. A skipped line is shown in full at once and the game moves on, as if you pressed A (so skipping also turns *Autoplay* off, as A does). Skipping stops at the first unread line, at choices, deductions and other interactive screens, and at cross-examination testimony. The mod keeps the read lines in `TyrionCuthbertLargerTextMod/seen_lines.txt`; lines read before this version are not in it yet.
-- **Psychological Profile after Move or loading (fixes a bug of the game):** in investigations, a person's *Psychological Profile* bar disappeared when you used *Move* to go elsewhere and came back, or when you loaded a save made while it was shown, and the game did not show it again, which could block progress. The mod now shows it again. The game's saves have no place for this bar, so the mod remembers which saves had it in `TyrionCuthbertLargerTextMod/psych_saves.txt`; saves made before this version are not in it.
+- **Skip read text:** hold LT, Ctrl or the middle mouse button, or hold the mouse on the new *skip* button on the dialogue box (its icon shows LT with a controller), to skip lines you have already read, in this or any other save and playthrough. A skipped line is shown in full at once and the game moves on, as if you pressed A (so skipping also turns *Autoplay* off, as A does). Skipping stops at the first unread line, at choices, deductions and other interactive screens, and at cross-examination testimony. The mod keeps the read lines in `TyrionCuthbertImprovementsMod/seen_lines.txt`; lines read before this version are not in it yet.
+- **Psychological Profile after Move or loading (fixes a bug of the game):** in investigations, a person's *Psychological Profile* bar disappeared when you used *Move* to go elsewhere and came back, or when you loaded a save made while it was shown, and the game did not show it again, which could block progress. The mod now shows it again. The game's saves have no place for this bar, so the mod remembers which saves had it in `TyrionCuthbertImprovementsMod/psych_saves.txt`; saves made before this version are not in it.
 - **In-game settings:** a *Mod* tab in the game's Settings menu, after *Workshop*, to change the mod's settings.
 
 The mod works at runtime: a small loader (`version.dll`) applies the changes in memory when the game starts. **No game file is modified**, save files are never touched, and Uninstall removes everything the mod added.
@@ -33,13 +33,13 @@ The game itself does not need Python. Nothing is installed system-wide and nothi
 
 ## Installation
 
-1. Download the archive for your platform from the [latest release](https://github.com/donthub/tyrion-cuthbert-larger-text-mod/releases/latest):
-   - Windows: `TyrionCuthbertLargerTextMod-vX.Y.Z-windows.zip`
-   - Steam Deck / Linux: `TyrionCuthbertLargerTextMod-vX.Y.Z-linux.tar.gz`
-2. In Steam, right-click the game → *Manage* → *Browse local files*. Extract the archive there, so that the `TyrionCuthbertLargerTextMod` folder is directly inside the game folder (next to `Tyrion1.exe`).
+1. Download the archive for your platform from the [latest release](https://github.com/donthub/tyrion-cuthbert-larger-text-and-qol-improvements-mod/releases/latest):
+   - Windows: `TyrionCuthbertImprovementsMod-vX.Y.Z-windows.zip`
+   - Steam Deck / Linux: `TyrionCuthbertImprovementsMod-vX.Y.Z-linux.tar.gz`
+2. In Steam, right-click the game → *Manage* → *Browse local files*. Extract the archive there, so that the `TyrionCuthbertImprovementsMod` folder is directly inside the game folder (next to `Tyrion1.exe`).
 3. Close the game, then run Install:
-   - **Windows:** double-click `TyrionCuthbertLargerTextMod\Install.bat`.
-   - **Steam Deck (Desktop Mode) / Linux:** open a terminal in the `TyrionCuthbertLargerTextMod` folder and run `./Install.sh`.
+   - **Windows:** double-click `TyrionCuthbertImprovementsMod\Install.bat`.
+   - **Steam Deck (Desktop Mode) / Linux:** open a terminal in the `TyrionCuthbertImprovementsMod` folder and run `./Install.sh`.
 
    To change the text size, box opacity and other settings, use *Settings* → *Mod* in the game or edit `config.ini` (see [Configuration](#configuration)).
 4. **Steam Deck / Linux only, once:** in Steam, open the game's *Properties* → *General* → *Launch Options* and enter
@@ -74,7 +74,7 @@ The tab is there even when the master switch is off, so you can switch the mod b
 
 ### In config.ini
 
-Install writes `TyrionCuthbertLargerTextMod/config.ini`. Edit it with any text editor (with the game closed, or the in-game tab may save over your edit); changes take effect at the next game start. Re-running Install keeps it (it only rewrites feature keys of earlier versions). The in-game tab changes only the line of the setting you changed and keeps your comments and any other lines.
+Install writes `TyrionCuthbertImprovementsMod/config.ini`. Edit it with any text editor (with the game closed, or the in-game tab may save over your edit); changes take effect at the next game start. Re-running Install keeps it (it only rewrites feature keys of earlier versions). The in-game tab changes only the line of the setting you changed and keeps your comments and any other lines.
 
 ```ini
 [general]
@@ -134,7 +134,7 @@ If a game update changes a menu the mod relies on, the mod skips only that featu
 
 ## Troubleshooting
 
-The runtime writes `TyrionCuthbertLargerTextMod/runtime.log` at every game start (the previous one is kept as `runtime.log.1`). The log records:
+The runtime writes `TyrionCuthbertImprovementsMod/runtime.log` at every game start (the previous one is kept as `runtime.log.1`). The log records:
 
 - the mod version and the effective settings;
 - the game and Unity versions;
@@ -186,7 +186,7 @@ The build needs no game files, reference assemblies or stubs: the runtime finds 
 3. Set `enabled = false` and check that the game looks unmodded.
 4. Uninstall, then run Steam's *Verify integrity of game files*: it should find nothing to repair.
 
-For unattended checks there is a maintainer-only command file, off by default. With `commands = true` under `[debug]` in `config.ini`, the runtime executes lines written to `TyrionCuthbertLargerTextMod/debug-commands.txt`, for example:
+For unattended checks there is a maintainer-only command file, off by default. With `commands = true` under `[debug]` in `config.ini`, the runtime executes lines written to `TyrionCuthbertImprovementsMod/debug-commands.txt`, for example:
 
 ```
 background

@@ -32,8 +32,8 @@ class PackageTests(unittest.TestCase):
 
     def test_archive_names_and_contents(self):
         win, lin = self.build()
-        self.assertEqual(os.path.basename(win), "TyrionCuthbertLargerTextMod-v2.1.0-windows.zip")
-        self.assertEqual(os.path.basename(lin), "TyrionCuthbertLargerTextMod-v2.1.0-linux.tar.gz")
+        self.assertEqual(os.path.basename(win), "TyrionCuthbertImprovementsMod-v2.1.0-windows.zip")
+        self.assertEqual(os.path.basename(lin), "TyrionCuthbertImprovementsMod-v2.1.0-linux.tar.gz")
         with zipfile.ZipFile(win) as zf:
             names = sorted(zf.namelist())
             self.assertEqual(names, sorted(MOD + "/" + r for r in update_mod.allowed_files("windows")))
@@ -85,7 +85,7 @@ class PackageTests(unittest.TestCase):
 
     def test_prerelease_version(self):
         win, lin = self.build("2.1.0-rc.1")
-        self.assertTrue(win.endswith("TyrionCuthbertLargerTextMod-v2.1.0-rc.1-windows.zip"))
+        self.assertTrue(win.endswith("TyrionCuthbertImprovementsMod-v2.1.0-rc.1-windows.zip"))
 
     def test_invalid_inputs(self):
         for version in ("v2.1.0", "2.1", "2.1.0 ", "latest"):

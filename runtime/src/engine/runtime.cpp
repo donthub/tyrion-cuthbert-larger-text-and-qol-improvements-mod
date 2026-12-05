@@ -404,7 +404,7 @@ Handler announce(Target target) {
 
 // --- debug command file -----------------------------------------------------------
 // Maintainer aid for in-game verification: with `[debug] commands = true`,
-// lines in TyrionCuthbertLargerTextMod/debug-commands.txt are executed on the
+// lines in TyrionCuthbertImprovementsMod/debug-commands.txt are executed on the
 // main thread and the file is deleted. One command per line:
 //   call|Namespace.Class.Method|string arg|...
 // Static methods are called directly; instance methods on the class's static
@@ -2802,7 +2802,7 @@ void runtime_start(void *self_module, void *game_assembly) {
     if (n == 0 || n >= MAX_PATH * 2) return;
     std::wstring dir(path, n);
     dir = dir.substr(0, dir.find_last_of(L"\\/"));
-    std::wstring mod_dir = dir + L"\\TyrionCuthbertLargerTextMod";
+    std::wstring mod_dir = dir + L"\\TyrionCuthbertImprovementsMod";
     DWORD attrs = GetFileAttributesW(mod_dir.c_str());
     // Without its folder the mod is not installed: stay completely inactive.
     if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) return;

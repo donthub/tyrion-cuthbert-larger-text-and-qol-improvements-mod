@@ -281,10 +281,10 @@ class WindowsUpdateTests(UpdaterTestBase, UpdateSuccessMixin):
 
     def test_missing_asset(self):
         data = self.new_archive()
-        self.publish_archive(data, name="TyrionCuthbertLargerTextMod-v2.1.0-linux.tar.gz")
+        self.publish_archive(data, name="TyrionCuthbertImprovementsMod-v2.1.0-linux.tar.gz")
         rc, out, err = self.run_update()
         self.assertEqual(rc, 1)
-        self.assertSingleError(err, "has no archive named TyrionCuthbertLargerTextMod-v2.1.0-windows.zip")
+        self.assertSingleError(err, "has no archive named TyrionCuthbertImprovementsMod-v2.1.0-windows.zip")
 
     def test_duplicate_asset(self):
         data = self.new_archive()
@@ -296,11 +296,11 @@ class WindowsUpdateTests(UpdaterTestBase, UpdateSuccessMixin):
 
     def test_wrong_download_url(self):
         for url in ("https://github.com/evil/fork/releases/download/v2.1.0/"
-                    "TyrionCuthbertLargerTextMod-v2.1.0-windows.zip",
-                    "http://github.com/donthub/tyrion-cuthbert-larger-text-mod/releases/download/v2.1.0/"
-                    "TyrionCuthbertLargerTextMod-v2.1.0-windows.zip",
-                    "https://github.com/donthub/tyrion-cuthbert-larger-text-mod/releases/download/v2.0.0/"
-                    "TyrionCuthbertLargerTextMod-v2.1.0-windows.zip"):
+                    "TyrionCuthbertImprovementsMod-v2.1.0-windows.zip",
+                    "http://github.com/donthub/tyrion-cuthbert-larger-text-and-qol-improvements-mod/releases/download/v2.1.0/"
+                    "TyrionCuthbertImprovementsMod-v2.1.0-windows.zip",
+                    "https://github.com/donthub/tyrion-cuthbert-larger-text-and-qol-improvements-mod/releases/download/v2.0.0/"
+                    "TyrionCuthbertImprovementsMod-v2.1.0-windows.zip"):
             with self.subTest(url=url):
                 self.net.calls.clear()
                 self.publish([release_json("v2.1.0", "windows", b"x", url=url)])
