@@ -53,6 +53,7 @@ class FileLog : public Log {
         return file_ != nullptr;
     }
     void set_debug(bool debug) { debug_ = debug; }
+    bool debug() const { return file_ && debug_; }
     void write(Level level, const std::string &message) override {
         if (!file_ || (level == Level::Debug && !debug_)) return;
         // Cap the size within a session too.
@@ -1323,6 +1324,16 @@ struct Investigation {
     bool selection_ready = false;
     Class *event_system = nullptr;
     nav::OptionMemory memory;
+    // Rewired, for Start and B (FR-UI-51a) and Cancel in the evidence menu
+    // (FR-UI-51c); set when resolved.
+    bool input_ready = false;
+    bool return_ready = false;  // FR-UI-51c's evidence menu return: resolved
+    // FR-UI-51c, the evidence menu closed with Cancel: the last selection
+    // outside the evidence menu (held), whether the selection is in the menu
+    // (found again when the selection changes) and was there last frame.
+    il2cpp::GCHandle before_menu = 0;
+    bool selected_in_menu = false, was_in_menu = false, return_due = false;
+    nav::MenuReturn menu_return;
 };
 Investigation g_inv;
 
@@ -1384,6 +1395,95 @@ bool pressed(Object *player, String *action) {
         invoke(method(g_inv.player, "GetButtonDown", 1, {"System.String"}), player, {action}));
 }
 
+// The game's Rewired player ("Player0"), nullptr when there is none yet.
+Object *rewired_player() {
+    Object *players = invoke(method(g_inv.re_input, "get_players", 0), nullptr);
+    return players ? invoke(method(g_inv.player_helper, "GetPlayer", 1, {"System.String"}), players,
+                            {g_inv.player_name})
+                   : nullptr;
+}
+
+// Selects `target` with EventSystem.SetSelectedGameObject, after the frame
+// callback returns (FR-UI-51c).
+void select_later(Handle target, const std::string &what) {
+    g_log.write(Level::Debug, "investigation: " + what);
+    il2cpp::GCHandle handle = il2cpp::il2cpp_gchandle_new(static_cast<Object *>(target), false);
+    g_deferred.push_back([handle] {
+        Object *go = il2cpp::il2cpp_gchandle_get_target(handle);
+        il2cpp::il2cpp_gchandle_free(handle);
+        if (!go || !g_ui->alive(go) || !g_ui->active_in_hierarchy(go)) return;
+        try {
+            Object *system = invoke(method(g_inv.event_system, "get_current", 0), nullptr);
+            if (!system) return;
+            invoke(method(g_inv.event_system, "SetSelectedGameObject", 1, {"UnityEngine.GameObject"}), system, {go});
+        } catch (const std::exception &e) {
+            g_inv.selection_ready = false;
+            g_runtime->global_failed(kInvestigationSelection, e.what());
+        }
+    });
+}
+
+// Holds `go`, the last selection outside the evidence menu (FR-UI-51c);
+// nullptr lets go.
+void hold_before_menu(Handle go) {
+    if (g_inv.before_menu) il2cpp::il2cpp_gchandle_free(g_inv.before_menu);
+    g_inv.before_menu = go ? il2cpp::il2cpp_gchandle_new(static_cast<Object *>(go), false) : 0;
+}
+
+// The evidence menu closed with Cancel (FR-UI-51c, nav::MenuReturn): on a
+// prompt the game doesn't build anew (the courtroom's lone "Present"), nothing
+// is selected afterwards; what was selected before the menu opened is
+// selected again. `selected` is the selection; a hidden one counts as none.
+void return_from_menu_step(Handle selected);
+void return_from_menu(Handle selected) {
+    if (!g_inv.return_ready) return;
+    try {
+        return_from_menu_step(selected);
+    } catch (const std::exception &e) {
+        // Only this return stops; the rest of the option memory stays.
+        g_inv.return_ready = false;
+        g_log.write(Level::Error, std::string("investigation_selection: evidence menu return stopped: ") + e.what());
+    }
+}
+
+// The path of `go` from its root, for the debug log.
+std::string debug_path(Handle go) {
+    if (!go) return "nothing";
+    std::string path;
+    for (Handle h = go; h; h = g_ui->parent(h)) path = g_ui->name(h) + (path.empty() ? "" : "/" + path);
+    return "'" + path + "'";
+}
+
+void return_from_menu_step(Handle selected) {
+    bool shown = selected && g_ui->active_in_hierarchy(selected);
+    bool in_menu = shown && g_inv.selected_in_menu;
+    bool cancel = false;
+    if (in_menu || g_inv.was_in_menu) {
+        Object *player = rewired_player();
+        cancel = player && pressed(player, g_inv.cancel);
+    }
+    bool debug = g_log.debug();
+    if (debug && in_menu && cancel) g_log.write(Level::Debug, "investigation: Cancel in the evidence menu");
+    if (debug && g_inv.was_in_menu && !in_menu)
+        g_log.write(Level::Debug, std::string("investigation: left the evidence menu (Cancel this frame: ") +
+                                      (cancel ? "yes" : "no") + ") to " +
+                                      (shown ? debug_path(selected) : selected ? "a hidden " + debug_path(selected)
+                                                                               : std::string("nothing")));
+    g_inv.was_in_menu = in_menu;
+    bool due = g_inv.menu_return.frame(in_menu, cancel, !shown);
+    bool first = due && !g_inv.return_due;
+    g_inv.return_due = due;
+    if (!due) return;
+    Handle target = g_inv.before_menu ? il2cpp::il2cpp_gchandle_get_target(g_inv.before_menu) : nullptr;
+    if (!target || !g_ui->alive(target) || !g_ui->active_in_hierarchy(target)) {
+        if (first)
+            g_log.write(Level::Debug, std::string("investigation: evidence menu cancelled, nothing to select again (") +
+                                          (target ? "the selection before is gone or hidden)" : "no selection before)"));
+        return;
+    }
+    select_later(target, "evidence menu cancelled, selecting " + debug_path(target) + " again");
+}
+
 // Presses `button` like A on it, after the frame callback returns.
 void press(Object *button, const std::string &what) {
     g_log.write(Level::Debug, "investigation: " + what);
@@ -1433,25 +1533,14 @@ void remember_option(Handle selected) {
                 if (go && is_below(selected, go)) current = names[i];
             }
         }
+        std::string before = g_inv.memory.remembered();
         int i = g_inv.memory.frame(in_list, current, names);
+        if (g_inv.memory.remembered() != before)
+            g_log.write(Level::Debug, "investigation: remembered '" + g_inv.memory.remembered() + "'");
+        return_from_menu(selected);
         if (i < 0) return;
         Handle target = g_ui->game_object_of(buttons[static_cast<size_t>(i)]);
-        if (!target) return;
-        g_log.write(Level::Debug, "investigation: back on the choice, selecting '" + names[static_cast<size_t>(i)] + "'");
-        il2cpp::GCHandle handle = il2cpp::il2cpp_gchandle_new(static_cast<Object *>(target), false);
-        g_deferred.push_back([handle] {
-            Object *go = il2cpp::il2cpp_gchandle_get_target(handle);
-            il2cpp::il2cpp_gchandle_free(handle);
-            if (!go || !g_ui->alive(go) || !g_ui->active_in_hierarchy(go)) return;
-            try {
-                Object *system = invoke(method(g_inv.event_system, "get_current", 0), nullptr);
-                if (!system) return;
-                invoke(method(g_inv.event_system, "SetSelectedGameObject", 1, {"UnityEngine.GameObject"}), system, {go});
-            } catch (const std::exception &e) {
-                g_inv.selection_ready = false;
-                g_runtime->global_failed(kInvestigationSelection, e.what());
-            }
-        });
+        if (target) select_later(target, "back on the choice, selecting '" + names[static_cast<size_t>(i)] + "'");
     } catch (const std::exception &e) {
         // Only the option memory stops; the shortcuts stay.
         g_inv.selection_ready = false;
@@ -1473,7 +1562,9 @@ void investigation_frame() {
         g_inv.previous_screen_id = 0;
         Handle selected = g_ui->selected();
         if (!selected) {
+            if (g_inv.selected_id && g_log.debug()) g_log.write(Level::Debug, "investigation: selection nothing");
             g_inv.selected_id = g_inv.screen_id = 0;
+            g_inv.selected_in_menu = false;
             remember_option(nullptr);
             return;
         }
@@ -1483,6 +1574,22 @@ void investigation_frame() {
             g_inv.selected_id = id;
             Handle screen = g_ui->game_object_of(screen_of(selected, g_inv.screen));
             g_inv.screen_id = screen ? g_ui->instance_id(screen) : 0;
+            bool was_in_menu = g_inv.selected_in_menu;
+            g_inv.selected_in_menu = g_inv.return_ready && g_ui->enclosing(selected, Comp::ItemMenu) != nullptr;
+            if (g_inv.return_ready && selection_on()) {
+                if (g_inv.selected_in_menu) {
+                    if (was_in_menu) g_inv.menu_return.moved();
+                } else if (g_ui->active_in_hierarchy(selected)) {
+                    hold_before_menu(selected);
+                }
+            }
+            if (g_log.debug()) {
+                static const char *const kinds[] = {"none", "choice list", "move", "dialogue choice"};
+                g_log.write(Level::Debug, "investigation: selection " + debug_path(selected) + " (screen " +
+                                              kinds[static_cast<int>(g_inv.screen)] +
+                                              (g_inv.selected_in_menu ? ", in the evidence menu" : "") +
+                                              (g_ui->active_in_hierarchy(selected) ? "" : ", hidden") + ")");
+            }
         }
         tracked = true;
         remember_option(selected);
@@ -1492,10 +1599,7 @@ void investigation_frame() {
         // with Start or B this frame must not press here as well.
         if (previous != g_inv.screen_id) return;
         if (!controller_mode(g_inv.mode_instance, g_inv.mode_active)) return;
-        Object *players = invoke(method(g_inv.re_input, "get_players", 0), nullptr);
-        Object *player = players ? invoke(method(g_inv.player_helper, "GetPlayer", 1, {"System.String"}), players,
-                                          {g_inv.player_name})
-                                 : nullptr;
+        Object *player = rewired_player();
         if (!player) return;
         bool options = g_inv.screen == Screen::Options;
         bool start = options && pressed(player, g_inv.open_menus);
@@ -1537,6 +1641,7 @@ void investigation_frame() {
 }
 
 bool install_story_hooks(std::string &travel_reason);
+bool resolve_input(std::string &reason);
 void install_shortcuts();
 
 // Resolves what the shortcuts (FR-UI-51a) and the option memory (FR-UI-51c)
@@ -1580,7 +1685,49 @@ void install_investigation() {
             g_runtime->global_applied(kInvestigationSelection);
         }
     }
-    if (shortcuts) install_shortcuts();
+    std::string input_reason;
+    v.input_ready = resolve_input(input_reason);
+    if (v.selection_ready) {
+        if (!v.input_ready)
+            g_log.write(Level::Warn, "investigation_selection: no return after cancelling the evidence menu: " +
+                                         input_reason);
+        else if (!g_classes->comp[static_cast<int>(Comp::ItemMenu)])
+            g_log.write(Level::Warn,
+                        "investigation_selection: no return after cancelling the evidence menu: ItemMenu is missing");
+        else
+            v.return_ready = true;
+    }
+    if (shortcuts) {
+        if (!v.input_ready) g_runtime->global_failed(kInvestigationShortcuts, input_reason);
+        else install_shortcuts();
+    }
+}
+
+// Rewired's player and GetButtonDown, which the shortcuts (FR-UI-51a) and the
+// evidence menu return (FR-UI-51c) read.
+bool resolve_input(std::string &reason) {
+    Investigation &v = g_inv;
+    v.re_input = engine::find_class("Rewired", "ReInput");
+    v.player = engine::find_class("Rewired", "Player");
+    if (!v.re_input || !v.player) {
+        reason = "a Rewired class is missing";
+        return false;
+    }
+    const MethodInfo *get_players = engine::find_method(v.re_input, "get_players", 0);
+    if (!get_players) {
+        reason = "ReInput.players is missing";
+        return false;
+    }
+    const il2cpp::Type *type = il2cpp::il2cpp_method_get_return_type(get_players);
+    v.player_helper = type ? il2cpp::il2cpp_class_from_type(type) : nullptr;
+    if (!v.player_helper || !engine::find_method(v.player_helper, "GetPlayer", 1, {"System.String"}) ||
+        !engine::find_method(v.player, "GetButtonDown", 1, {"System.String"})) {
+        reason = "a Rewired method is missing";
+        return false;
+    }
+    v.player_name = pinned_string("Player0");
+    v.cancel = pinned_string("Cancel");
+    return true;
 }
 
 // The shortcuts' own part of install_investigation.
@@ -1590,19 +1737,10 @@ void install_shortcuts() {
     Class *move = g_classes->comp[static_cast<int>(Comp::MoveLocationMenu)];
     Class *choice = g_classes->comp[static_cast<int>(Comp::BasicDialogueChoice)];
     Class *mode = engine::find_class("UIBase", "ControllerModeHandler");
-    v.re_input = engine::find_class("Rewired", "ReInput");
-    v.player = engine::find_class("Rewired", "Player");
-    if (!mode || !v.re_input || !v.player) {
-        unavailable("a game or Rewired class is missing");
+    if (!mode) {
+        unavailable("a game class is missing");
         return;
     }
-    const MethodInfo *get_players = engine::find_method(v.re_input, "get_players", 0);
-    if (!get_players) {
-        unavailable("ReInput.players is missing");
-        return;
-    }
-    const il2cpp::Type *type = il2cpp::il2cpp_method_get_return_type(get_players);
-    v.player_helper = type ? il2cpp::il2cpp_class_from_type(type) : nullptr;
     auto field = [](Class *k, const char *name) { return il2cpp::il2cpp_class_get_field_from_name(k, name); };
     v.cancel_button = field(move, "cancelButton");
     v.back_button = field(choice, "backButton");
@@ -1613,15 +1751,11 @@ void install_shortcuts() {
         unavailable("a field the shortcuts read is missing");
         return;
     }
-    if (!v.player_helper || !engine::find_method(v.player_helper, "GetPlayer", 1, {"System.String"}) ||
-        !engine::find_method(v.player, "GetButtonDown", 1, {"System.String"}) ||
-        !engine::find_method(v.button, "OnSubmit", 1)) {
+    if (!engine::find_method(v.button, "OnSubmit", 1)) {
         unavailable("a method the shortcuts call is missing");
         return;
     }
-    v.player_name = pinned_string("Player0");
     v.open_menus = pinned_string("Open Menus");
-    v.cancel = pinned_string("Cancel");
     v.ready = true;
     g_runtime->global_applied(kInvestigationShortcuts);
 }
@@ -2701,7 +2835,10 @@ StoryHooks g_story;
 // Travelling, loading or starting a game: the investigation choice starts
 // from the game's default again (FR-UI-51c).
 void forget_option(const char *why) {
-    if (!selection_on() || g_inv.memory.remembered().empty()) return;
+    if (!selection_on()) return;
+    g_inv.menu_return.forget();
+    hold_before_menu(nullptr);
+    if (g_inv.memory.remembered().empty()) return;
     g_inv.memory.forget();
     g_log.write(Level::Debug, std::string("investigation: ") + why + ", the choice's option is forgotten");
 }

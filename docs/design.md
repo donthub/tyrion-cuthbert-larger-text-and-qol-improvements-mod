@@ -112,7 +112,20 @@ Loading sequence:
   run after the frame callback. The game builds a new list on each return, and on its first
   frame the options have no names yet (traced in game): while the selected option has no
   name, the restore waits (at most 60 frames) instead of dropping the memory. Start pressing *Menus* (FR-UI-51a) records nothing, so the
-  option selected before is restored. The memory is forgotten in the shared story detours
+  option selected before is restored. The courtroom's lone *Present* (`Present
+  Prompt(Clone)/NPC Option Button`, no `OptionButtonList`, traced in game) is not built anew:
+  closing the evidence menu (`Courtroom.ItemMenu`) with B leaves no selection. The tick
+  therefore holds the last shown selection outside the evidence menu (GC handle, updated when
+  the selection changes) and feeds `nav::MenuReturn`: whether the selection is in an
+  `ItemMenu`, whether Rewired `"Cancel"` is down (read only while it is, and on the frame it
+  leaves) and whether nothing shown is selected (an inactive selection counts as none). The
+  menu keeps the selection during its closing animation (over 30 frames), so a Cancel counts
+  for 240 frames; the selection moving within the menu afterwards drops it (B closed a
+  picture, not the menu). Leaving the menu to no selection after such a Cancel makes the held
+  object due again for up to 30 frames, while it is active and nothing is selected;
+  presenting (no Cancel) never does, so *Present* isn't selected under the dialogue that
+  follows. The Rewired lookups are shared with FR-UI-51a; without them, or without
+  `ItemMenu`, only this return is off (a warning). The memory is forgotten in the shared story detours
   (`install_story_hooks`, also used by FR-UI-56) on `MoveLocationMenu.Travel`,
   `GameStateHandler.LoadYarnProject` and `StartFreshYarnProject`; without the Travel detour
   (a warning) *Move* is restored after travelling too. The classes, fields and frame count

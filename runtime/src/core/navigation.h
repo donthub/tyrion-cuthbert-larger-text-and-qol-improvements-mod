@@ -90,6 +90,33 @@ class OptionMemory {
     int setup_ = 0;    // frames waited for the options' names
 };
 
+// The evidence menu closed with Cancel (FR-UI-51c): on a prompt the game
+// doesn't build anew (the courtroom's lone "Present"), the game leaves nothing
+// selected. Once per Unity frame: `in_menu`, the selection is in the evidence
+// menu; `cancel`, Cancel (B, Esc) is down this frame; `nothing_selected`, there
+// is no selection. True while what was selected before the menu opened should
+// be selected again: after Cancel in the menu, the selection left it to
+// nothing, and nothing has been selected since. Leaving the menu otherwise
+// (presenting) never is.
+class MenuReturn {
+  public:
+    // At most this many frames from Cancel to the menu losing the selection:
+    // the menu keeps it during its closing animation.
+    static const int kCancelFrames = 240;
+    // The restore is due for at most this many frames after leaving the menu.
+    static const int kReturnFrames = 30;
+    bool frame(bool in_menu, bool cancel, bool nothing_selected);
+    // The selection moved within the menu: a Cancel before closed something
+    // inside it (a picture), not the menu.
+    void moved();
+    void forget();
+
+  private:
+    int since_cancel_ = -1;  // frames since Cancel in the menu; -1 = none
+    int window_ = 0;         // frames of the restore window left
+    bool was_in_menu_ = false;
+};
+
 // The right stick moves the selection like the left stick (FR-UI-51d).
 // A raw XInput thumb axis (-32768..32767) as an axis value in [-1, 1]: 0 inside
 // the dead zone, rising from 0 at its edge to 1 at full tilt.

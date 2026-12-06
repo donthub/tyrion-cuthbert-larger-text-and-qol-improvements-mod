@@ -174,6 +174,38 @@ void OptionMemory::forget() {
     restore_ = 0;
 }
 
+bool MenuReturn::frame(bool in_menu, bool cancel, bool nothing_selected) {
+    bool left = was_in_menu_ && !in_menu;
+    was_in_menu_ = in_menu;
+    if (in_menu) {
+        window_ = 0;
+        if (cancel) since_cancel_ = 0;
+        else if (since_cancel_ >= 0 && ++since_cancel_ > kCancelFrames) since_cancel_ = -1;
+        return false;
+    }
+    if (left) {
+        // Cancel on the frame the menu closed counts too.
+        bool cancelled = cancel || (since_cancel_ >= 0 && since_cancel_ <= kCancelFrames);
+        since_cancel_ = -1;
+        window_ = cancelled && nothing_selected ? kReturnFrames : 0;
+    }
+    if (window_ <= 0) return false;
+    if (!nothing_selected) {
+        window_ = 0;
+        return false;
+    }
+    --window_;
+    return true;
+}
+
+void MenuReturn::moved() { since_cancel_ = -1; }
+
+void MenuReturn::forget() {
+    since_cancel_ = -1;
+    window_ = 0;
+    was_in_menu_ = false;
+}
+
 float stick_axis(int raw, int deadzone) {
     const float full = 32767.0f;
     float v = static_cast<float>(raw < -32767 ? -32767 : raw);

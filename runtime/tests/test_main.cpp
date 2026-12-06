@@ -2296,6 +2296,63 @@ TEST(investigation_choice_memory_matches_names_loosely) {
     CHECK(tags.frame(true, "TALK", {"Examine", " talk "}) == -1);
 }
 
+TEST(evidence_menu_cancelled_returns_to_the_choice) {
+    // In the menu, B, the menu closes and leaves nothing selected: the
+    // restore is due until something is selected.
+    nav::MenuReturn r;
+    CHECK(!r.frame(true, false, false));
+    CHECK(!r.frame(true, true, false));
+    CHECK(r.frame(false, false, true));
+    CHECK(r.frame(false, false, true));
+    CHECK(!r.frame(false, false, false));  // the option is selected again
+    CHECK(!r.frame(false, false, true));
+    // B and the menu closing in the same frame.
+    nav::MenuReturn same;
+    same.frame(true, false, false);
+    CHECK(same.frame(false, true, true));
+    // The menu closing after its animation (more than half a second, traced
+    // in game).
+    nav::MenuReturn late;
+    late.frame(true, true, false);
+    for (int i = 0; i < 60; ++i) late.frame(true, false, false);
+    CHECK(late.frame(false, false, true));
+}
+
+TEST(evidence_menu_left_otherwise_doesnt_return) {
+    // Presenting: the menu closes without Cancel.
+    nav::MenuReturn present;
+    present.frame(true, false, false);
+    CHECK(!present.frame(false, false, true));
+    CHECK(!present.frame(false, false, true));
+    // Cancel, but the game selects something itself (a choice built anew).
+    nav::MenuReturn rebuilt;
+    rebuilt.frame(true, true, false);
+    CHECK(!rebuilt.frame(false, false, false));
+    CHECK(!rebuilt.frame(false, false, true));
+    // Cancel long before the menu closes (a picture viewer closed with B).
+    nav::MenuReturn old;
+    old.frame(true, true, false);
+    for (int i = 0; i <= nav::MenuReturn::kCancelFrames; ++i) old.frame(true, false, false);
+    CHECK(!old.frame(false, false, true));
+    // The restore is due for a limited time only.
+    nav::MenuReturn expires;
+    expires.frame(true, true, false);
+    for (int i = 0; i < nav::MenuReturn::kReturnFrames; ++i) CHECK(expires.frame(false, false, true));
+    CHECK(!expires.frame(false, false, true));
+    // Cancel closed something inside the menu: the selection moved on, then
+    // the menu closed by presenting.
+    nav::MenuReturn inside;
+    inside.frame(true, true, false);
+    inside.moved();
+    inside.frame(true, false, false);
+    CHECK(!inside.frame(false, false, true));
+    // Travelling forgets the Cancel.
+    nav::MenuReturn forgot;
+    forgot.frame(true, true, false);
+    forgot.forget();
+    CHECK(!forgot.frame(false, false, true));
+}
+
 TEST(seen_lines_load_and_add) {
     skip::SeenLines seen;
     seen.load("ep1|line:a\r\n\nep1|line:b\nep1|line:unfinished");
