@@ -194,6 +194,21 @@ Loading sequence:
   runs as a deferred action, after the frame callback, because the navigation fix's filter
   doesn't run inside a busy hook. Each move is logged at debug level. Reported as
   `right_stick` (`[features] navigation`).
+- **Back to the slot after saving (FR-UI-51e).** A slot (`Save Menu Button
+  Template(Clone)`, a `SaveMenuButton`) holds its *Save*/*Load*/*Delete* buttons under
+  `Container/Buttons`; Submit on the slot moves the selection there, Cancel brings it
+  back to the slot. After saving, once its popup closes, the game selects the slot's
+  *Save* button again. The shared `SaveHandler.SaveToSlot` detour (also used by
+  FR-UI-56, installed once) arms `nav::SaveReturn` (`core/navigation.cpp`). The frame
+  tick (once per `Time.frameCount`) then classifies the selection: none or hidden, or in
+  a `UIBase.GUIConfirm`, keeps it waiting (at most 3600 frames); a selectable inside a
+  `SaveMenuButton` other than the slot's own GameObject selects that slot, after the
+  frame callback: `SaveMenuButton.SetButtonNav()` when it takes no arguments (as Cancel
+  restores the slot's navigation), then `EventSystem.SetSelectedGameObject`. The slot
+  itself or anything else ends it, so a save menu that closes after saving isn't
+  touched later. A cancelled popup never reaches `SaveToSlot`. Logged at debug level.
+  A missing class, method or the detour disables only this feature. Reported as
+  `save_return` (`[features] navigation`).
 - **Evidence menu buttons (FR-UI-53).** Input goes through Rewired (player
   `Player0`). Default controller bindings: *Present* = RB, *Press* = LB (also
   *Expand Profile*, *Detect Magic*), *Text Log* = Y; there are no tab actions
@@ -293,7 +308,7 @@ Loading sequence:
   `GameStateHandler.instance`, from the frame tick's deferred actions; checked once per
   arrival. Saves: `GameState.ProgressBarType` has only `None = 0` and `Insight = 1`, so the
   game can't save this bar. The save's text passes through `SaveHandler.SaveToSlot(slot,
-  text)` and, on loading, `CourtGameStateHandler.LoadState(text)`; a save written while the
+  text)` (a detour shared with FR-UI-51e) and, on loading, `CourtGameStateHandler.LoadState(text)`; a save written while the
   bar is shown is appended to `psych_saves.txt` (`key<TAB>profile<TAB>location`, the key a
   64-bit FNV-1a hash of the UTF-16 text), and loading a known one restores the tracker
   (location and bar, checked once like after a return). `LoadYarnProject` running within
@@ -458,7 +473,7 @@ sizing = true                 ; units dialogue_box, narrator_box, dialogue_text_
 text_log = true               ; unit text_log; global skip_seen
 pause_when_unfocused = true
 navigation = true             ; globals investigation_shortcuts, investigation_selection, evidence_buttons,
-                              ; right_stick
+                              ; right_stick, save_return
 visibility = true             ; unit save_menu; global selection_border
 game_fixes = true             ; unit text_log_line_restore; globals gamepad_navigation, psych_profile
 ```

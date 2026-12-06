@@ -795,6 +795,7 @@ void investigation_frame();
 void deduction_frame();
 void psych_frame();
 void right_stick_frame();
+void save_return_frame();
 
 void on_frame(Object *) {
     ++g_frames;
@@ -810,6 +811,7 @@ void on_frame(Object *) {
     deduction_frame();
     psych_frame();
     right_stick_frame();
+    save_return_frame();
     if (g_commands && g_frames % 30 == 0) poll_commands();
 }
 
@@ -2733,7 +2735,7 @@ struct PsychFix {
     const MethodInfo *load = nullptr, *start_coroutine = nullptr, *find_first = nullptr, *get_name = nullptr,
                      *display_name = nullptr;
     void *load_original = nullptr, *insight_original = nullptr, *progress_original = nullptr,
-         *unload_original = nullptr, *save_original = nullptr, *load_state_original = nullptr;
+         *unload_original = nullptr, *load_state_original = nullptr;
     bool ready = false;
 };
 PsychFix g_psych;
@@ -2896,7 +2898,7 @@ bool install_story_hooks(std::string &travel_reason) {
 }
 
 // A save is written: remembered when the bar is shown.
-Object *psych_save(Object *self, int32_t slot, String *text, const MethodInfo *mi) {
+void psych_saving(int32_t slot, String *text) {
     psych_note([&] {
         PsychFix &p = g_psych;
         std::string profile = p.tracker.here();
@@ -2912,8 +2914,139 @@ Object *psych_save(Object *self, int32_t slot, String *text, const MethodInfo *m
         if (f) ok = std::fclose(f) == 0 && ok;
         if (!ok) g_log.write(Level::Warn, "psych_profile: psych_saves.txt could not be written");
     });
-    return reinterpret_cast<Object *(*)(Object *, int32_t, String *, const MethodInfo *)>(g_psych.save_original)(
+}
+
+// --- the SaveToSlot detour, shared by FR-UI-51e and FR-UI-56 -------------------------
+// MinHook detours a method once: a written save is passed on from here.
+
+struct SaveHook {
+    bool tried = false, ok = false;
+    std::string reason;  // why SaveToSlot isn't detoured
+    void *original = nullptr;
+};
+SaveHook g_save_hook;
+
+void save_written();
+
+Object *save_to_slot(Object *self, int32_t slot, String *text, const MethodInfo *mi) {
+    save_written();
+    psych_saving(slot, text);
+    return reinterpret_cast<Object *(*)(Object *, int32_t, String *, const MethodInfo *)>(g_save_hook.original)(
         self, slot, text, mi);
+}
+
+// Installs the SaveToSlot detour once; whether it is installed (else the reason).
+bool install_save_hook(std::string &reason) {
+    SaveHook &k = g_save_hook;
+    if (!k.tried) {
+        k.tried = true;
+        Class *saver = engine::find_class("VisualNovel", "SaveHandler");
+        if (!saver) k.reason = "SaveHandler not found";
+        else k.ok = detour(engine::find_method(saver, "SaveToSlot", 2, {"System.Int32", "System.String"}),
+                           "SaveHandler.SaveToSlot", nullptr, reinterpret_cast<void *>(&save_to_slot), &k.original,
+                           k.reason);
+    }
+    reason = k.reason;
+    return k.ok;
+}
+
+// --- back to the slot after saving (FR-UI-51e) ----------------------------------------
+// After a save, the game selects the slot's Save button again once its popup
+// closes. A save written (SaveToSlot) arms nav::SaveReturn; the frame tick then
+// follows the selection: in a UIBase.GUIConfirm or none shown, it waits; on a
+// button inside a SaveMenuButton other than the slot itself, the slot is
+// selected as Cancel does: SaveMenuButton.SetButtonNav() (when it takes no
+// arguments), then EventSystem.SetSelectedGameObject, after the frame callback.
+// Reported as save_return ([features] navigation).
+
+struct SaveReturnFix {
+    bool ready = false;
+    Class *time = nullptr, *event_system = nullptr;
+    const MethodInfo *button_nav = nullptr;  // SaveMenuButton.SetButtonNav(), optional
+    int frame = -1;
+    nav::SaveReturn state;
+};
+SaveReturnFix g_sr;
+
+bool save_return_on() { return g_sr.ready && g_runtime && g_runtime->global_enabled(kSaveReturn); }
+
+// From the SaveToSlot detour; no error reaches the game.
+void save_written() {
+    if (!save_return_on()) return;
+    g_sr.state.saved();
+    g_log.write(Level::Debug, "save_return: a save was written");
+}
+
+void save_return_frame() {
+    if (!save_return_on() || !g_sr.state.armed()) return;
+    try {
+        int frame = engine::unbox<int32_t>(invoke(method(g_sr.time, "get_frameCount", 0), nullptr));
+        if (frame == g_sr.frame) return;
+        g_sr.frame = frame;
+        using At = nav::SaveReturn::At;
+        At at = At::Nothing;
+        Object *slot = nullptr;
+        Handle selected = g_ui->selected();
+        if (selected && g_ui->active_in_hierarchy(selected)) {
+            if (g_ui->enclosing(selected, Comp::GuiConfirm)) {
+                at = At::Popup;
+            } else if ((slot = g_ui->enclosing(selected, Comp::SaveMenuButton))) {
+                Handle go = g_ui->game_object_of(slot);
+                at = go && g_ui->instance_id(go) == g_ui->instance_id(selected) ? At::Slot : At::SlotButton;
+            } else {
+                at = At::Other;
+            }
+        }
+        if (!g_sr.state.frame(at)) {
+            if (!g_sr.state.armed())
+                g_log.write(Level::Debug, "save_return: selection " + debug_path(selected) + ", nothing to do");
+            return;
+        }
+        Handle go = g_ui->game_object_of(slot);
+        g_log.write(Level::Debug, "save_return: selection " + debug_path(selected) + ", selecting the slot");
+        il2cpp::GCHandle slot_handle = il2cpp::il2cpp_gchandle_new(slot, false);
+        il2cpp::GCHandle go_handle = il2cpp::il2cpp_gchandle_new(static_cast<Object *>(go), false);
+        g_deferred.push_back([slot_handle, go_handle] {
+            Object *component = il2cpp::il2cpp_gchandle_get_target(slot_handle);
+            Object *target = il2cpp::il2cpp_gchandle_get_target(go_handle);
+            il2cpp::il2cpp_gchandle_free(slot_handle);
+            il2cpp::il2cpp_gchandle_free(go_handle);
+            if (!component || !target || !g_ui->alive(target) || !g_ui->active_in_hierarchy(target)) return;
+            try {
+                if (g_sr.button_nav) invoke(g_sr.button_nav, component);
+                Object *system = invoke(method(g_sr.event_system, "get_current", 0), nullptr);
+                if (!system) return;
+                invoke(method(g_sr.event_system, "SetSelectedGameObject", 1, {"UnityEngine.GameObject"}), system,
+                       {target});
+            } catch (const std::exception &e) {
+                g_sr.ready = false;
+                g_runtime->global_failed(kSaveReturn, e.what());
+            }
+        });
+    } catch (const std::exception &e) {
+        g_sr.ready = false;
+        g_runtime->global_failed(kSaveReturn, e.what());
+    }
+}
+
+void install_save_return() {
+    if (!g_runtime->global_enabled(kSaveReturn)) return;
+    auto fail = [](const std::string &reason) { g_runtime->global_failed(kSaveReturn, reason); };
+    SaveReturnFix &r = g_sr;
+    r.time = engine::find_class("UnityEngine", "Time");
+    r.event_system = engine::find_class("UnityEngine.EventSystems", "EventSystem");
+    Class *slot = g_classes->comp[static_cast<int>(Comp::SaveMenuButton)];
+    if (!r.time || !r.event_system) return fail("a Unity class is missing");
+    if (!slot || !g_classes->comp[static_cast<int>(Comp::GuiConfirm)]) return fail("a game class is missing");
+    if (!engine::find_method(r.time, "get_frameCount", 0) || !engine::find_method(r.event_system, "get_current", 0) ||
+        !engine::find_method(r.event_system, "SetSelectedGameObject", 1, {"UnityEngine.GameObject"}))
+        return fail("a method the feature calls is missing");
+    std::string reason;
+    if (!install_save_hook(reason)) return fail(reason);
+    r.button_nav = engine::find_method(slot, "SetButtonNav", 0);
+    if (!r.button_nav) g_log.write(Level::Debug, "save_return: SaveMenuButton.SetButtonNav() is missing; only selecting");
+    r.ready = true;
+    g_runtime->global_applied(kSaveReturn);
 }
 
 // A save is loaded: its bar, if it was made with one, comes back.
@@ -3063,16 +3196,12 @@ void install_psych_profile() {
     if (GetFileAttributesW(p.file.c_str()) != INVALID_FILE_ATTRIBUTES && !read_file(p.file, text))
         g_log.write(Level::Warn, "psych_profile: psych_saves.txt could not be read");
     p.saves.load(text);
-    Class *saver = engine::find_class("VisualNovel", "SaveHandler");
     Class *court = engine::find_class("Courtroom", "CourtGameStateHandler");
-    bool saves = saver && court &&
-                 detour(engine::find_method(saver, "SaveToSlot", 2, {"System.Int32", "System.String"}),
-                        "SaveHandler.SaveToSlot", nullptr, reinterpret_cast<void *>(&psych_save), &p.save_original,
-                        reason) &&
+    bool saves = court && install_save_hook(reason) &&
                  detour(engine::find_method(court, "LoadState", 1, {"System.String"}),
                         "CourtGameStateHandler.LoadState", nullptr, reinterpret_cast<void *>(&psych_load_state),
                         &p.load_state_original, reason);
-    if (!saves) g_log.write(Level::Warn, "psych_profile: saves keep no bar: " + (saver && court ? reason : std::string("a save class is missing")));
+    if (!saves) g_log.write(Level::Warn, "psych_profile: saves keep no bar: " + (court ? reason : std::string("a save class is missing")));
     else g_log.write(Level::Debug, "psych_profile: " + std::to_string(p.saves.size()) + " saves with a bar known");
     p.ready = true;
     g_runtime->global_applied(kPsychProfile);
@@ -3142,6 +3271,7 @@ void install(bool all) {
     if (all) install_investigation();
     if (all) install_evidence_buttons();
     if (all) install_right_stick();
+    if (all) install_save_return();
     if (all) install_autoplay_delay();
     if (all) install_skip_seen();
     if (all) install_psych_profile();

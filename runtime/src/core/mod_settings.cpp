@@ -18,7 +18,7 @@ const std::vector<ModControl> &mod_controls() {
          "Larger text and taller dialogue, narrator and testimony boxes; the dialogue panel is as wide as the screen, Press and Present move to the top corners. Story images shrink to stay above the panel. Clues, Spells, People and the evidence popup: larger description, with the picture on the right. Larger text in the expanded Psychological Profile."},
         {"pause_when_unfocused", "Pause in Background", "The game ignores input while another window has focus."},
         {"navigation", "Navigation",
-         "Controller shortcuts: the right stick moves the selection like the left stick. Start opens the menus and B goes back in investigations, and the choice keeps the option used last. Evidence menu: Y presents, LB and RB switch tabs."},
+         "Controller shortcuts: the right stick moves the selection like the left stick. Start opens the menus and B goes back in investigations, and the choice keeps the option used last. Evidence menu: Y presents, LB and RB switch tabs. After saving, the saved slot is selected."},
         {"scale", "Text Size", "How much larger the text in the dialogue, testimony, text log and evidence boxes is."},
         {"visibility", "Visibility",
          "Save/Load menu: dates as YYYY-MM-DD HH:mm and the newest save marked (latest). A gold border around the selected save slot, evidence item or popup button."},

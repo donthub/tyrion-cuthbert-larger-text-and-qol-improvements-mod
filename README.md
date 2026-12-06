@@ -65,7 +65,7 @@ Open *Settings* (from the title screen or the pause menu) and select **Mod**, be
 | *Sizing* | dialogue, narrator and cross-examination boxes; story images; evidence menu and the evidence popup; the expanded Psychological Profile |
 | *Text Log* | text log size; skipping read text |
 | *Pause in Background* | pause when unfocused |
-| *Navigation* | the right stick; Start/B in investigations; the investigation choice keeps the option used last; evidence menu with a controller |
+| *Navigation* | the right stick; Start/B in investigations; the investigation choice keeps the option used last; evidence menu with a controller; the saved slot selected after saving |
 | *Visibility* | Save/Load menu dates and "(latest)"; selection border |
 | *Game Fixes* | controller navigation in menus; A in deductions; the current line after closing the text log; the Psychological Profile after Move or loading a save |
 
@@ -88,7 +88,7 @@ autoplay_delay = 1.0        ; autoplay: extra seconds before the next line, 0.0 
 sizing = true                 ; dialogue/narrator/cross-examination boxes, story images, evidence menu and popup, Psychological Profile
 text_log = true               ; text log size/width, skipping read lines
 pause_when_unfocused = true   ; ignore input while the game is in the background
-navigation = true             ; right stick moves; Start/B in investigations, choice keeps its option; evidence menu: Y presents, LB/RB switch tabs
+navigation = true             ; right stick moves; Start/B in investigations, choice keeps its option; evidence menu: Y presents, LB/RB switch tabs; saved slot selected after saving
 visibility = true             ; Save/Load menu: ISO dates, "(latest)" marker; gold border on the selection
 game_fixes = true             ; game bug fixes: menu navigation, deduction Submit, text log line, Psychological Profile
 ```

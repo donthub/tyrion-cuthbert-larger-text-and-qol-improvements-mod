@@ -1222,6 +1222,7 @@ TEST(global_feature_reporting) {
     CHECK(rt.global_enabled("investigation_selection"));
     CHECK(rt.global_enabled("evidence_buttons"));
     CHECK(rt.global_enabled("right_stick"));
+    CHECK(rt.global_enabled("save_return"));
     Settings off = settings();
     off.features["navigation"] = false;
     MemLog off_log;
@@ -1236,6 +1237,8 @@ TEST(global_feature_reporting) {
     CHECK(off_log.has("FEATURE evidence_buttons disabled"));
     CHECK(!off_rt.global_enabled("right_stick"));
     CHECK(off_log.has("FEATURE right_stick disabled"));
+    CHECK(!off_rt.global_enabled("save_return"));
+    CHECK(off_log.has("FEATURE save_return disabled"));
     CHECK(off_rt.global_enabled("skip_seen"));
     // The autoplay delay: on with any extra time, off at 0 (the game's own wait).
     CHECK(rt.global_enabled("autoplay_delay"));
@@ -1272,6 +1275,7 @@ TEST(global_feature_reporting) {
     CHECK(fixes_rt.global_enabled("investigation_selection"));
     CHECK(fixes_rt.global_enabled("evidence_buttons"));
     CHECK(fixes_rt.global_enabled("right_stick"));
+    CHECK(fixes_rt.global_enabled("save_return"));
 }
 
 TEST(nav_stick_axis) {
@@ -2351,6 +2355,44 @@ TEST(evidence_menu_left_otherwise_doesnt_return) {
     forgot.frame(true, true, false);
     forgot.forget();
     CHECK(!forgot.frame(false, false, true));
+}
+
+TEST(save_returns_to_the_slot) {
+    using At = nav::SaveReturn::At;
+    // Saved: the popup, then the game selects the slot's Save button.
+    nav::SaveReturn r;
+    CHECK(!r.frame(At::SlotButton));  // no save yet
+    r.saved();
+    CHECK(!r.frame(At::Popup));
+    CHECK(!r.frame(At::Nothing));
+    CHECK(r.frame(At::SlotButton));
+    CHECK(!r.armed());
+    CHECK(!r.frame(At::SlotButton));  // once only
+    // Straight to the slot button, no popup in between.
+    nav::SaveReturn direct;
+    direct.saved();
+    CHECK(direct.frame(At::SlotButton));
+}
+
+TEST(save_return_ends_elsewhere) {
+    using At = nav::SaveReturn::At;
+    // The game already selects the slot.
+    nav::SaveReturn slot;
+    slot.saved();
+    CHECK(!slot.frame(At::Popup));
+    CHECK(!slot.frame(At::Slot));
+    CHECK(!slot.frame(At::SlotButton));
+    // The menu closed after saving: a later save menu is left alone.
+    nav::SaveReturn closed;
+    closed.saved();
+    CHECK(!closed.frame(At::Other));
+    CHECK(!closed.frame(At::SlotButton));
+    // A popup left open for too long.
+    nav::SaveReturn stale;
+    stale.saved();
+    for (int i = 0; i < nav::SaveReturn::kFrames; ++i) CHECK(!stale.frame(At::Popup));
+    CHECK(!stale.armed());
+    CHECK(!stale.frame(At::SlotButton));
 }
 
 TEST(seen_lines_load_and_add) {

@@ -117,6 +117,24 @@ class MenuReturn {
     bool was_in_menu_ = false;
 };
 
+// After saving, the saved slot is selected rather than its Save/Load/Delete
+// buttons, as Cancel does (FR-UI-51e). Armed when a save is written; once per
+// Unity frame, `at` says where the selection is. A popup (the save's prompt) or
+// no shown selection keeps it waiting; one of a slot's own buttons makes the
+// slot due (true, once); anywhere else ends it.
+class SaveReturn {
+  public:
+    // Waits at most this many frames for the popup to close.
+    static const int kFrames = 3600;
+    enum class At { Nothing, Popup, Slot, SlotButton, Other };
+    void saved() { left_ = kFrames; }
+    bool armed() const { return left_ > 0; }
+    bool frame(At at);
+
+  private:
+    int left_ = 0;  // frames left to wait
+};
+
 // The right stick moves the selection like the left stick (FR-UI-51d).
 // A raw XInput thumb axis (-32768..32767) as an axis value in [-1, 1]: 0 inside
 // the dead zone, rising from 0 at its edge to 1 at full tilt.

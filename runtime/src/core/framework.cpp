@@ -11,6 +11,7 @@ const char *const kPsychProfile = "psych_profile";
 const char *const kInvestigationShortcuts = "investigation_shortcuts";
 const char *const kInvestigationSelection = "investigation_selection";
 const char *const kRightStick = "right_stick";
+const char *const kSaveReturn = "save_return";
 
 const char *comp_name(Comp c) {
     static const char *const names[] = {"TMP_Text", "SuperTextMesh", "RawImage", "Graphic",
@@ -85,6 +86,11 @@ Runtime::Runtime(const Settings &settings, Log &log, std::vector<std::unique_ptr
     stick.key = kRightStick;
     stick.config_key = "navigation";
     slots_.push_back(std::move(stick));
+    // After saving, the saved slot is selected again (FR-UI-51e).
+    Slot save_return;
+    save_return.key = kSaveReturn;
+    save_return.config_key = "navigation";
+    slots_.push_back(std::move(save_return));
     // Longer autoplay wait (FR-UI-54): a number, off at 0 (the game's own wait).
     Slot delay;
     delay.key = delay.config_key = kAutoplayDelay;

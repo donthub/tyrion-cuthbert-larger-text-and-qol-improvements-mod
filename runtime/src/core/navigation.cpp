@@ -206,6 +206,14 @@ void MenuReturn::forget() {
     was_in_menu_ = false;
 }
 
+bool SaveReturn::frame(At at) {
+    if (left_ <= 0) return false;
+    --left_;
+    if (at == At::Nothing || at == At::Popup) return false;
+    left_ = 0;
+    return at == At::SlotButton;
+}
+
 float stick_axis(int raw, int deadzone) {
     const float full = 32767.0f;
     float v = static_cast<float>(raw < -32767 ? -32767 : raw);
