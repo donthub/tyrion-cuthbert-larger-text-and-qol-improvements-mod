@@ -174,4 +174,38 @@ void OptionMemory::forget() {
     restore_ = 0;
 }
 
+float stick_axis(int raw, int deadzone) {
+    const float full = 32767.0f;
+    float v = static_cast<float>(raw < -32767 ? -32767 : raw);
+    float magnitude = v < 0 ? -v : v;
+    if (magnitude <= static_cast<float>(deadzone) || deadzone >= 32767) return 0.0f;
+    float scaled = (magnitude - static_cast<float>(deadzone)) / (full - static_cast<float>(deadzone));
+    if (scaled > 1.0f) scaled = 1.0f;
+    return v < 0 ? -scaled : scaled;
+}
+
+bool StickRepeat::frame(float x, float y, double now, float repeat_delay, float per_second, Dir &dir) {
+    float ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+    float tilt = ax > ay ? ax : ay;
+    if (tilt < (held_ ? kRelease : kPress)) {
+        held_ = false;
+        return false;
+    }
+    Dir now_dir = ax > ay ? (x > 0 ? Dir::Right : Dir::Left) : (y > 0 ? Dir::Up : Dir::Down);
+    if (!held_ || now_dir != dir_) {
+        held_ = true;
+        dir_ = now_dir;
+        moves_ = 1;
+        last_ = now;
+        dir = now_dir;
+        return true;
+    }
+    double wait = moves_ == 1 ? repeat_delay : (per_second > 0 ? 1.0 / per_second : repeat_delay);
+    if (now - last_ < wait) return false;
+    ++moves_;
+    last_ = now;
+    dir = now_dir;
+    return true;
+}
+
 }  // namespace ltm::nav

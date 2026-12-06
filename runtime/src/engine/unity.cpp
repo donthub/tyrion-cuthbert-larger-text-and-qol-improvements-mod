@@ -1,5 +1,6 @@
 #include "unity.h"
 
+#include <cstring>
 #include <map>
 #include <tuple>
 
@@ -13,6 +14,20 @@ Class *find_class(const char *ns, const char *name) {
     for (size_t i = 0; i < count; ++i) {
         const Image *image = il2cpp_assembly_get_image(assemblies[i]);
         if (Class *k = il2cpp_class_from_name(image, ns, name)) return k;
+    }
+    return nullptr;
+}
+
+Class *find_class_any(const char *name) {
+    size_t count = 0;
+    const Assembly **assemblies = il2cpp_domain_get_assemblies(il2cpp_domain_get(), &count);
+    for (size_t i = 0; i < count; ++i) {
+        const Image *image = il2cpp_assembly_get_image(assemblies[i]);
+        size_t classes = il2cpp_image_get_class_count(image);
+        for (size_t c = 0; c < classes; ++c) {
+            Class *k = const_cast<Class *>(il2cpp_image_get_class(image, c));
+            if (k && std::strcmp(il2cpp_class_get_name(k), name) == 0) return k;
+        }
     }
     return nullptr;
 }

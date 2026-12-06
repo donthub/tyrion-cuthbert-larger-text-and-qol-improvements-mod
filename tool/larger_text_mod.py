@@ -52,7 +52,7 @@ FEATURES = (
                "a larger evidence popup, and larger text in the expanded Psychological Profile"),
     ("text_log", "Larger text log; hold LT, Ctrl, the middle mouse button or the Skip button to skip lines read before"),
     ("pause_when_unfocused", "Game pauses while another window has focus"),
-    ("navigation", "Controller shortcuts: Start/B in investigations; the investigation choice keeps the option "
+    ("navigation", "Controller shortcuts: the right stick moves like the left stick; Start/B in investigations; the investigation choice keeps the option "
                    "used last; evidence menu: Y presents, LB/RB switch Clues/Spells/People"),
     ("visibility", "Save/Load menu: YYYY-MM-DD HH:mm dates, newest save marked (latest); gold border on the "
                    "selected save slot, evidence item and popup button"),

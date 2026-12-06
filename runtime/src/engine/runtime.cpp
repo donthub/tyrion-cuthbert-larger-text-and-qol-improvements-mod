@@ -793,6 +793,7 @@ void evidence_frame();
 void investigation_frame();
 void deduction_frame();
 void psych_frame();
+void right_stick_frame();
 
 void on_frame(Object *) {
     ++g_frames;
@@ -807,6 +808,7 @@ void on_frame(Object *) {
     investigation_frame();
     deduction_frame();
     psych_frame();
+    right_stick_frame();
     if (g_commands && g_frames % 30 == 0) poll_commands();
 }
 
@@ -1857,12 +1859,6 @@ struct SkipSeen {
     il2cpp::GCHandle lt_sprite = 0, empty_sprite = 0;
     int icon_shown = -1;  // 1 = LT, 0 = empty
     int last_pad = -1;    // controller mode at the last icon update
-    // XInput, loaded at run time.
-    using GetState = DWORD(WINAPI *)(DWORD, void *);
-    GetState xinput = nullptr;
-    bool xinput_loaded = false;
-    DWORD pads_checked_at = 0;
-    bool pad_connected[4] = {};
     std::string blocked;  // the reason skipping is off while held, as last logged
     std::string error;    // the last error of a frame, logged once
     std::set<int> button_failed;  // boxes (instance ids) whose skip button could not be added
@@ -1880,39 +1876,330 @@ struct XInputState {
 };
 constexpr BYTE kTriggerThreshold = 30;  // XINPUT_GAMEPAD_TRIGGER_THRESHOLD
 
-// LT on any XInput pad. Steam Input (also under Proton) presents controllers as
-// XInput pads. A missing pad is polled only every two seconds: querying one is slow.
-bool left_trigger_held() {
-    SkipSeen &k = g_skip;
-    if (!k.xinput_loaded) {
-        k.xinput_loaded = true;
+// XInput, loaded at run time; shared by skipping (LT) and the right stick.
+// Steam Input (also under Proton) presents controllers as XInput pads.
+struct Pads {
+    using GetState = DWORD(WINAPI *)(DWORD, void *);
+    GetState xinput = nullptr;
+    bool loaded = false;
+    DWORD checked_at = 0;
+    bool connected[4] = {};
+    // The last poll, over all connected pads.
+    bool left_trigger = false;
+    bool left_busy = false;  // a left stick pushed or a D-pad button held
+    SHORT rx = 0, ry = 0;    // the pad whose right stick is tilted furthest
+};
+constexpr int kLeftThumbDeadzone = 7849;  // XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE
+constexpr WORD kDpadButtons = 0x000F;     // XINPUT_GAMEPAD_DPAD_UP | _DOWN | _LEFT | _RIGHT
+Pads g_pads;
+
+// Reads every connected pad. A missing pad is polled only every two seconds:
+// querying one is slow. False when XInput is unavailable.
+bool poll_pads() {
+    Pads &p = g_pads;
+    if (!p.loaded) {
+        p.loaded = true;
         for (const wchar_t *dll : {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"}) {
             if (HMODULE h = LoadLibraryW(dll)) {
-                k.xinput = reinterpret_cast<SkipSeen::GetState>(reinterpret_cast<void *>(GetProcAddress(h, "XInputGetState")));
-                if (k.xinput) break;
+                p.xinput = reinterpret_cast<Pads::GetState>(reinterpret_cast<void *>(GetProcAddress(h, "XInputGetState")));
+                if (p.xinput) break;
             }
         }
-        if (!k.xinput) g_log.write(Level::Warn, "skip_seen: XInput is unavailable; LT does not skip");
+        if (!p.xinput) g_log.write(Level::Warn, "XInput is unavailable: LT does not skip, the right stick does not move");
     }
-    if (!k.xinput) return false;
+    p.left_trigger = p.left_busy = false;
+    p.rx = p.ry = 0;
+    if (!p.xinput) return false;
     DWORD now = GetTickCount();
-    bool rescan = now - k.pads_checked_at > 2000;
-    if (rescan) k.pads_checked_at = now;
-    bool held = false;
+    bool rescan = now - p.checked_at > 2000;
+    if (rescan) p.checked_at = now;
+    long best = -1;
     for (DWORD i = 0; i < 4; ++i) {
-        if (!k.pad_connected[i] && !rescan) continue;
+        if (!p.connected[i] && !rescan) continue;
         XInputState st{};
-        k.pad_connected[i] = k.xinput(i, &st) == ERROR_SUCCESS;
-        held = held || (k.pad_connected[i] && st.pad.left_trigger > kTriggerThreshold);
+        p.connected[i] = p.xinput(i, &st) == ERROR_SUCCESS;
+        if (!p.connected[i]) continue;
+        p.left_trigger = p.left_trigger || st.pad.left_trigger > kTriggerThreshold;
+        p.left_busy = p.left_busy || (st.pad.buttons & kDpadButtons) || st.pad.lx > kLeftThumbDeadzone ||
+                      st.pad.lx < -kLeftThumbDeadzone || st.pad.ly > kLeftThumbDeadzone ||
+                      st.pad.ly < -kLeftThumbDeadzone;
+        long tilt = static_cast<long>(st.pad.rx) * st.pad.rx + static_cast<long>(st.pad.ry) * st.pad.ry;
+        if (tilt > best) {
+            best = tilt;
+            p.rx = st.pad.rx;
+            p.ry = st.pad.ry;
+        }
     }
-    return held;
+    return true;
 }
+
+// LT on any XInput pad.
+bool left_trigger_held() { return poll_pads() && g_pads.left_trigger; }
 
 bool game_in_front() {
     HWND w = GetForegroundWindow();
     DWORD pid = 0;
     if (w) GetWindowThreadProcessId(w, &pid);
     return pid == GetCurrentProcessId();
+}
+
+// --- right stick (FR-UI-51d) ------------------------------------------------------
+// The right stick moves the selection like the left stick and the D-pad. The
+// game binds it to no UI action, so the mod sends the move itself, as the
+// game's input module (Rewired's RewiredStandaloneInputModule) does for the
+// left stick: an AxisEventData with the direction, delivered to the selected
+// object's IMoveHandlers (ExecuteEvents.Execute), i.e. Selectable.OnMove, which
+// finds the target through FindSelectableOn... (and so through the navigation
+// fix). Repeats while held use the module's own delay and rate. Only while the
+// left stick and the D-pad are at rest, so the two never add up. Reported as
+// right_stick ([features] navigation).
+
+constexpr int kRightThumbDeadzone = 8689;  // XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE
+
+struct RightStick {
+    bool ready = false;
+    Class *time = nullptr, *event_system = nullptr, *axis_data = nullptr, *move_handler = nullptr,
+          *behaviour = nullptr, *module = nullptr;  // module: optional
+    il2cpp::FieldInfo *current_module = nullptr, *move_dir = nullptr, *move_vector = nullptr,
+                      *repeat_delay = nullptr, *per_second = nullptr;
+    const MethodInfo *get_components = nullptr;  // GetComponents(Type), else GetComponent(Type)
+    // With nothing selected: the game's SelectObjOnInput, which selects on the
+    // bound move input, else the EventSystem's first selection. All optional.
+    Class *select_on_input = nullptr;
+    const MethodInfo *select_last = nullptr, *select_default = nullptr, *find_objects = nullptr,
+                     *first_selected = nullptr, *set_selected = nullptr;
+    bool timing_read = false;
+    float delay = 0.5f, rate = 10.0f;  // the module's m_RepeatDelay, m_InputActionsPerSecond
+    int frame = -1;                    // the Unity frame last polled
+    nav::StickRepeat repeat;
+};
+RightStick g_rs;
+
+const char *dir_name(nav::Dir d) {
+    switch (d) {
+        case nav::Dir::Left: return "left";
+        case nav::Dir::Right: return "right";
+        case nav::Dir::Up: return "up";
+        case nav::Dir::Down: return "down";
+    }
+    return "?";
+}
+
+// The input module's repeat timing, once it exists.
+void read_repeat_timing(Object *system) {
+    RightStick &r = g_rs;
+    Object *module = field_object(system, r.current_module);
+    if (!module) return;  // read again later
+    r.timing_read = true;
+    if (!r.module || !engine::is_a(module, r.module) || !r.repeat_delay || !r.per_second) {
+        g_log.write(Level::Info, "right stick: input module " + engine::class_name(module) +
+                                     ", using the default repeat timing");
+        return;
+    }
+    float delay = 0, rate = 0;
+    il2cpp::il2cpp_field_get_value(module, r.repeat_delay, &delay);
+    il2cpp::il2cpp_field_get_value(module, r.per_second, &rate);
+    if (delay >= 0 && delay < 5) r.delay = delay;
+    if (rate > 0 && rate < 100) r.rate = rate;
+    g_log.write(Level::Info, "right stick: repeat after " + std::to_string(r.delay) + " s, then " +
+                                 std::to_string(r.rate) + " per second");
+}
+
+Object *current_selection(Object *system) {
+    Object *go = invoke(method(g_rs.event_system, "get_currentSelectedGameObject", 0), system);
+    return go && g_ui->alive(go) && g_ui->active_in_hierarchy(go) ? go : nullptr;
+}
+
+std::string object_name(Object *o) {
+    return engine::to_utf8(reinterpret_cast<String *>(invoke(method(g_classes->Object, "get_name", 0), o)));
+}
+
+// With nothing selected, a push selects as the left stick's does: through the
+// game's SelectObjOnInput scripts (their last selection, else their object),
+// else the EventSystem's first selection.
+void select_something(Object *system) {
+    RightStick &r = g_rs;
+    std::string how;
+    if (r.select_on_input && r.find_objects && (r.select_last || r.select_default)) {
+        int32_t sort = 0;  // FindObjectsSortMode.None
+        Object *all = invoke(r.find_objects, nullptr, {engine::type_object(r.select_on_input), &sort});
+        for (Object *script : elements(all)) {
+            if (!script || !engine::unbox<bool>(invoke(method(r.behaviour, "get_isActiveAndEnabled", 0), script)))
+                continue;
+            if (r.select_last) {
+                invoke(r.select_last, script);
+                if (current_selection(system)) {
+                    how = "SelectObjOnInput.SelectLastSelection";
+                    break;
+                }
+            }
+            if (r.select_default) {
+                invoke(r.select_default, script);
+                if (current_selection(system)) {
+                    how = "SelectObjOnInput.SelectGameObj";
+                    break;
+                }
+            }
+        }
+    }
+    if (how.empty() && r.first_selected && r.set_selected) {
+        Object *first = invoke(r.first_selected, system);
+        if (first && g_ui->alive(first) && g_ui->active_in_hierarchy(first)) {
+            invoke(r.set_selected, system, {first});
+            if (current_selection(system)) how = "EventSystem.firstSelectedGameObject";
+        }
+    }
+    Object *now = current_selection(system);
+    g_log.write(Level::Debug, now ? "right stick: nothing selected, selected " + object_name(now) + " (" + how + ")"
+                                  : std::string("right stick: nothing selected, nothing to select"));
+}
+
+// One move of the selection, as the input module sends it.
+void send_move(nav::Dir dir) {
+    RightStick &r = g_rs;
+    Object *system = invoke(method(r.event_system, "get_current", 0), nullptr);
+    if (!system) return;
+    if (!engine::unbox<bool>(invoke(method(r.event_system, "get_sendNavigationEvents", 0), system))) return;
+    Object *selected = current_selection(system);
+    if (!selected) {
+        select_something(system);
+        return;
+    }
+    Object *data = il2cpp::il2cpp_object_new(r.axis_data);
+    invoke(method(r.axis_data, ".ctor", 1, {"UnityEngine.EventSystems.EventSystem"}), data, {system});
+    // UnityEngine.EventSystems.MoveDirection
+    int32_t move_dir = dir == nav::Dir::Left ? 0 : dir == nav::Dir::Up ? 1 : dir == nav::Dir::Right ? 2 : 3;
+    engine::Vector2 vector{dir == nav::Dir::Left ? -1.0f : dir == nav::Dir::Right ? 1.0f : 0.0f,
+                           dir == nav::Dir::Down ? -1.0f : dir == nav::Dir::Up ? 1.0f : 0.0f};
+    il2cpp::il2cpp_field_set_value(data, r.move_dir, &move_dir);
+    il2cpp::il2cpp_field_set_value(data, r.move_vector, &vector);
+    Object *type = engine::type_object(r.move_handler);
+    std::vector<Object *> handlers;
+    if (r.get_components) {
+        handlers = elements(invoke(r.get_components, selected, {type}));
+    } else if (Object *one = invoke(method(g_classes->GameObject, "GetComponent", 1, {"System.Type"}), selected, {type})) {
+        handlers.push_back(one);
+    }
+    g_log.write(Level::Debug, std::string("right stick: ") + dir_name(dir) + " from " + object_name(selected));
+    for (Object *h : handlers) {
+        if (!h) continue;
+        // ExecuteEvents sends only to active and enabled behaviours.
+        if (engine::is_a(h, r.behaviour) &&
+            !engine::unbox<bool>(invoke(method(r.behaviour, "get_isActiveAndEnabled", 0), h)))
+            continue;
+        Class *k = il2cpp::il2cpp_object_get_class(h);
+        const MethodInfo *on_move =
+            engine::find_method(k, "OnMove", 1, {"UnityEngine.EventSystems.AxisEventData"});
+        if (!on_move) on_move = engine::find_method(k, "UnityEngine.EventSystems.IMoveHandler.OnMove", 1);
+        if (!on_move) throw Mismatch(engine::class_name(h) + " has no OnMove");
+        invoke(on_move, h, {data});
+    }
+}
+
+void right_stick_frame() {
+    RightStick &r = g_rs;
+    if (!r.ready || !g_runtime->global_enabled(kRightStick)) return;
+    try {
+        // The frame callback can run more than once per Unity frame.
+        int frame = engine::unbox<int32_t>(invoke(method(r.time, "get_frameCount", 0), nullptr));
+        if (frame == r.frame) return;
+        r.frame = frame;
+        if (!r.timing_read) {
+            if (Object *system = invoke(method(r.event_system, "get_current", 0), nullptr)) read_repeat_timing(system);
+        }
+        float x = 0, y = 0;
+        if (game_in_front() && poll_pads() && !g_pads.left_busy) {
+            x = nav::stick_axis(g_pads.rx, kRightThumbDeadzone);
+            y = nav::stick_axis(g_pads.ry, kRightThumbDeadzone);  // up is positive, as in the UI
+        }
+        nav::Dir dir = nav::Dir::Up;
+        if (!r.repeat.frame(x, y, static_cast<double>(GetTickCount64()) / 1000.0, r.delay, r.rate, dir)) return;
+        // After the frame callback, outside `guarded`: the navigation fix's
+        // FindSelectableOn... filter doesn't run while a hook is busy.
+        g_deferred.push_back([dir] {
+            if (!g_rs.ready || !g_runtime->global_enabled(kRightStick)) return;
+            try {
+                send_move(dir);
+            } catch (const std::exception &e) {
+                g_rs.ready = false;
+                g_runtime->global_failed(kRightStick, e.what());
+            }
+        });
+    } catch (const std::exception &e) {
+        r.ready = false;
+        g_runtime->global_failed(kRightStick, e.what());
+    }
+}
+
+void dump_class(Class *k, const std::string &item, Level level);
+
+// The fallbacks for a push with nothing selected; each is optional.
+void install_select_fallbacks() {
+    RightStick &r = g_rs;
+    r.select_on_input = engine::find_class_any("SelectObjOnInput");
+    if (r.select_on_input) {
+        r.select_last = engine::find_method(r.select_on_input, "SelectLastSelection", 0);
+        r.select_default = engine::find_method(r.select_on_input, "SelectGameObj", 0);
+        // Only plain methods: a coroutine would need StartCoroutine and select later.
+        if (r.select_last && !returns_as_shaped(r.select_last, Shape::Instance0)) r.select_last = nullptr;
+        if (r.select_default && !returns_as_shaped(r.select_default, Shape::Instance0)) r.select_default = nullptr;
+        // What the script reads, for checking its choice against the left stick's.
+        dump_class(r.select_on_input,
+                   std::string(il2cpp::il2cpp_class_get_namespace(r.select_on_input)) + ".SelectObjOnInput",
+                   Level::Debug);
+    }
+    r.find_objects = engine::find_method(g_classes->Object, "FindObjectsByType", 2,
+                                         {"System.Type", "UnityEngine.FindObjectsSortMode"});
+    r.first_selected = engine::find_method(r.event_system, "get_firstSelectedGameObject", 0);
+    r.set_selected = engine::find_method(r.event_system, "SetSelectedGameObject", 1, {"UnityEngine.GameObject"});
+    g_log.write(Level::Debug, std::string("right stick: with nothing selected: SelectObjOnInput ") +
+                                  (r.select_on_input && r.find_objects && (r.select_last || r.select_default)
+                                       ? (r.select_last && r.select_default ? "yes" : "partly")
+                                       : "no") +
+                                  ", firstSelectedGameObject " + (r.first_selected && r.set_selected ? "yes" : "no"));
+}
+
+void install_right_stick() {
+    if (!g_runtime->global_enabled(kRightStick)) return;
+    auto fail = [](const std::string &reason) { g_runtime->global_failed(kRightStick, reason); };
+    RightStick &r = g_rs;
+    r.time = engine::find_class("UnityEngine", "Time");
+    r.event_system = engine::find_class("UnityEngine.EventSystems", "EventSystem");
+    r.axis_data = engine::find_class("UnityEngine.EventSystems", "AxisEventData");
+    r.move_handler = engine::find_class("UnityEngine.EventSystems", "IMoveHandler");
+    r.behaviour = engine::find_class("UnityEngine", "Behaviour");
+    r.module = engine::find_class("Rewired.Integration.UnityUI", "RewiredStandaloneInputModule");
+    if (!r.time || !r.event_system || !r.axis_data || !r.move_handler || !r.behaviour) {
+        fail("a Unity class is missing");
+        return;
+    }
+    auto field = [](Class *k, const char *name) { return il2cpp::il2cpp_class_get_field_from_name(k, name); };
+    r.current_module = field(r.event_system, "m_CurrentInputModule");
+    r.move_dir = field(r.axis_data, "<moveDir>k__BackingField");
+    r.move_vector = field(r.axis_data, "<moveVector>k__BackingField");
+    if (r.module) {
+        r.repeat_delay = field(r.module, "m_RepeatDelay");
+        r.per_second = field(r.module, "m_InputActionsPerSecond");
+    }
+    if (!r.current_module || !r.move_dir || !r.move_vector) {
+        fail("a field the feature uses is missing");
+        return;
+    }
+    if (!engine::find_method(r.time, "get_frameCount", 0) || !engine::find_method(r.event_system, "get_current", 0) ||
+        !engine::find_method(r.event_system, "get_sendNavigationEvents", 0) ||
+        !engine::find_method(r.event_system, "get_currentSelectedGameObject", 0) ||
+        !engine::find_method(r.axis_data, ".ctor", 1, {"UnityEngine.EventSystems.EventSystem"}) ||
+        !engine::find_method(r.behaviour, "get_isActiveAndEnabled", 0) ||
+        !engine::find_method(g_classes->GameObject, "GetComponent", 1, {"System.Type"})) {
+        fail("a method the feature calls is missing");
+        return;
+    }
+    r.get_components = engine::find_method(g_classes->GameObject, "GetComponents", 1, {"System.Type"});
+    if (!r.get_components) g_log.write(Level::Info, "right stick: GameObject.GetComponents(Type) is missing; "
+                                                    "moves go to the first move handler");
+    install_select_fallbacks();
+    r.ready = true;
+    g_runtime->global_applied(kRightStick);
 }
 
 Object *component_on(Handle go, Class *k) {
@@ -2717,6 +3004,7 @@ void install(bool all) {
     if (all) install_navigation();
     if (all) install_investigation();
     if (all) install_evidence_buttons();
+    if (all) install_right_stick();
     if (all) install_autoplay_delay();
     if (all) install_skip_seen();
     if (all) install_psych_profile();
@@ -2740,6 +3028,37 @@ void install(bool all) {
 }
 
 uintptr_t g_game_assembly = 0;  // base address of GameAssembly.dll
+
+// Writes a class's fields and methods (with their offsets in GameAssembly.dll)
+// to the log, labelled `item`.
+void dump_class(Class *k, const std::string &item, Level level) {
+    void *it = nullptr;
+    while (il2cpp::FieldInfo *f = il2cpp::il2cpp_class_get_fields(k, &it)) {
+        char *t = il2cpp::il2cpp_type_get_name(il2cpp::il2cpp_field_get_type(f));
+        char off[24];
+        std::snprintf(off, sizeof(off), " @0x%zx", il2cpp::il2cpp_field_get_offset(f));
+        g_log.write(level, "dump " + item + " field " + il2cpp::il2cpp_field_get_name(f) + " : " + (t ? t : "?") + off);
+        if (t) il2cpp::il2cpp_free(t);
+    }
+    it = nullptr;
+    while (const MethodInfo *m = il2cpp::il2cpp_class_get_methods(k, &it)) {
+        std::string sig;
+        for (uint32_t i = 0; i < il2cpp::il2cpp_method_get_param_count(m); ++i) {
+            char *t = il2cpp::il2cpp_type_get_name(il2cpp::il2cpp_method_get_param(m, i));
+            sig += (i ? ", " : "") + std::string(t ? t : "?");
+            if (t) il2cpp::il2cpp_free(t);
+        }
+        uint32_t iflags = 0;
+        bool is_static = (il2cpp::il2cpp_method_get_flags(m, &iflags) & 0x10) != 0;
+        // The code's offset in GameAssembly.dll, for reading it with a disassembler.
+        char rva[32] = "";
+        if (void *code = engine::method_pointer(m))
+            std::snprintf(rva, sizeof(rva), " rva=0x%llx",
+                          static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(code) - g_game_assembly));
+        g_log.write(level, "dump " + item + " method " + (is_static ? "static " : "") +
+                                     il2cpp::il2cpp_method_get_name(m) + "(" + sig + ")" + rva);
+    }
+}
 
 // Maintainer aid: `[debug] dump_classes = Namespace.Class, ...` in config.ini
 // writes those classes' fields and methods to the log at start-up.
@@ -2765,32 +3084,7 @@ void dump_classes(const std::string &config_text) {
             g_log.write(Level::Info, "dump " + item + ": not found");
             continue;
         }
-        void *it = nullptr;
-        while (il2cpp::FieldInfo *f = il2cpp::il2cpp_class_get_fields(k, &it)) {
-            char *t = il2cpp::il2cpp_type_get_name(il2cpp::il2cpp_field_get_type(f));
-            char off[24];
-            std::snprintf(off, sizeof(off), " @0x%zx", il2cpp::il2cpp_field_get_offset(f));
-            g_log.write(Level::Info, "dump " + item + " field " + il2cpp::il2cpp_field_get_name(f) + " : " + (t ? t : "?") + off);
-            if (t) il2cpp::il2cpp_free(t);
-        }
-        it = nullptr;
-        while (const MethodInfo *m = il2cpp::il2cpp_class_get_methods(k, &it)) {
-            std::string sig;
-            for (uint32_t i = 0; i < il2cpp::il2cpp_method_get_param_count(m); ++i) {
-                char *t = il2cpp::il2cpp_type_get_name(il2cpp::il2cpp_method_get_param(m, i));
-                sig += (i ? ", " : "") + std::string(t ? t : "?");
-                if (t) il2cpp::il2cpp_free(t);
-            }
-            uint32_t iflags = 0;
-            bool is_static = (il2cpp::il2cpp_method_get_flags(m, &iflags) & 0x10) != 0;
-            // The code's offset in GameAssembly.dll, for reading it with a disassembler.
-            char rva[32] = "";
-            if (void *code = engine::method_pointer(m))
-                std::snprintf(rva, sizeof(rva), " rva=0x%llx",
-                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(code) - g_game_assembly));
-            g_log.write(Level::Info, "dump " + item + " method " + (is_static ? "static " : "") +
-                                         il2cpp::il2cpp_method_get_name(m) + "(" + sig + ")" + rva);
-        }
+        dump_class(k, item, Level::Info);
     }
 }
 

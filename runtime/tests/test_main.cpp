@@ -1221,6 +1221,7 @@ TEST(global_feature_reporting) {
     CHECK(rt.global_enabled("investigation_shortcuts"));
     CHECK(rt.global_enabled("investigation_selection"));
     CHECK(rt.global_enabled("evidence_buttons"));
+    CHECK(rt.global_enabled("right_stick"));
     Settings off = settings();
     off.features["navigation"] = false;
     MemLog off_log;
@@ -1233,6 +1234,8 @@ TEST(global_feature_reporting) {
     CHECK(!off_rt.global_enabled("evidence_buttons"));
     CHECK(off_log.has("FEATURE investigation_shortcuts disabled"));
     CHECK(off_log.has("FEATURE evidence_buttons disabled"));
+    CHECK(!off_rt.global_enabled("right_stick"));
+    CHECK(off_log.has("FEATURE right_stick disabled"));
     CHECK(off_rt.global_enabled("skip_seen"));
     // The autoplay delay: on with any extra time, off at 0 (the game's own wait).
     CHECK(rt.global_enabled("autoplay_delay"));
@@ -1268,6 +1271,51 @@ TEST(global_feature_reporting) {
     CHECK(fixes_rt.global_enabled("investigation_shortcuts"));
     CHECK(fixes_rt.global_enabled("investigation_selection"));
     CHECK(fixes_rt.global_enabled("evidence_buttons"));
+    CHECK(fixes_rt.global_enabled("right_stick"));
+}
+
+TEST(nav_stick_axis) {
+    const int dz = 8689;
+    CHECK(nav::stick_axis(0, dz) == 0.0f);
+    CHECK(nav::stick_axis(dz, dz) == 0.0f);
+    CHECK(nav::stick_axis(-dz, dz) == 0.0f);
+    CHECK(nav::stick_axis(32767, dz) == 1.0f);
+    CHECK(nav::stick_axis(-32768, dz) == -1.0f);  // the extra negative step is clamped
+    float half = nav::stick_axis(dz + (32767 - dz) / 2, dz);
+    CHECK(half > 0.49f && half < 0.51f);
+    CHECK(nav::stick_axis(-(dz + (32767 - dz) / 2), dz) == -half);
+}
+
+TEST(nav_stick_repeat_timing) {
+    nav::StickRepeat r;
+    nav::Dir d = nav::Dir::Left;
+    const float delay = 0.5f, rate = 10.0f;
+    CHECK(!r.frame(0.0f, 0.0f, 0.0, delay, rate, d));
+    CHECK(r.frame(0.8f, 0.1f, 1.0, delay, rate, d) && d == nav::Dir::Right);  // pushed: at once
+    CHECK(!r.frame(0.8f, 0.1f, 1.2, delay, rate, d));                         // held: waits the delay
+    CHECK(!r.frame(0.8f, 0.1f, 1.49, delay, rate, d));
+    CHECK(r.frame(0.8f, 0.1f, 1.5, delay, rate, d) && d == nav::Dir::Right);  // then repeats
+    CHECK(!r.frame(0.8f, 0.1f, 1.55, delay, rate, d));
+    CHECK(r.frame(0.8f, 0.1f, 1.6, delay, rate, d));                          // at the rate
+    CHECK(r.frame(0.8f, 0.1f, 1.71, delay, rate, d));
+    CHECK(!r.frame(0.2f, 0.0f, 1.75, delay, rate, d));                        // released
+    CHECK(r.frame(0.9f, 0.0f, 1.76, delay, rate, d) && d == nav::Dir::Right); // pushed again: at once
+    CHECK(r.frame(0.1f, -0.9f, 1.77, delay, rate, d) && d == nav::Dir::Down); // turned: at once
+    CHECK(!r.frame(0.1f, -0.9f, 2.0, delay, rate, d));                        // the delay again
+    CHECK(r.frame(0.1f, -0.9f, 2.27, delay, rate, d) && d == nav::Dir::Down);
+}
+
+TEST(nav_stick_repeat_directions_and_hysteresis) {
+    nav::StickRepeat r;
+    nav::Dir d = nav::Dir::Right;
+    CHECK(!r.frame(0.45f, 0.0f, 0.0, 0.5f, 10.0f, d));                        // below the press point
+    CHECK(r.frame(-0.6f, 0.4f, 0.1, 0.5f, 10.0f, d) && d == nav::Dir::Left);  // the dominant axis
+    CHECK(!r.frame(-0.4f, 0.0f, 0.2, 0.5f, 10.0f, d));                        // still held, no repeat yet
+    CHECK(!r.frame(-0.45f, 0.0f, 0.3, 0.5f, 10.0f, d));
+    CHECK(r.frame(-0.4f, 0.0f, 0.6, 0.5f, 10.0f, d) && d == nav::Dir::Left);  // held above 0.35: repeats
+    CHECK(!r.frame(0.0f, 0.3f, 0.65, 0.5f, 10.0f, d));                        // released
+    CHECK(!r.frame(0.0f, 0.45f, 0.7, 0.5f, 10.0f, d));                        // not pushed far enough
+    CHECK(r.frame(0.2f, 0.7f, 0.8, 0.5f, 10.0f, d) && d == nav::Dir::Up);
 }
 
 TEST(config_autoplay_delay) {

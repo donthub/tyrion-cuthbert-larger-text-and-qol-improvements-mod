@@ -154,6 +154,33 @@ Loading sequence:
   created once and found again by name: four gold (`#E8B04A`) `RawImage` edges, 2 units
   wide, stretched along its sides, drawn last and not raycast targets. The previous
   target's frame is hidden. The target is retained while framed.
+- **Right stick (FR-UI-51d).** The EventSystem's input module is Rewired's
+  `Rewired.Integration.UnityUI.RewiredStandaloneInputModule`, which moves the selection
+  with the actions `Horizontal` and `Vertical` (ids 2 and 3); the right stick is bound to
+  neither. Answering the module's `Player` queries (`GetAxisRaw`, `GetButtonDown`,
+  `GetNegativeButtonDown`) with the right stick moved the selection only on the first push
+  (traced in game): the module keeps state those answers don't cover. So the mod sends the
+  move itself, as the module does: a new `AxisEventData(EventSystem)` with
+  `<moveDir>k__BackingField` and `<moveVector>k__BackingField` set, passed to `OnMove` of
+  each active and enabled `IMoveHandler` on the selected object
+  (`GameObject.GetComponents(Type)`, as `ExecuteEvents.Execute`), so `Selectable.OnMove`
+  and the navigation fix decide the target. Not while `sendNavigationEvents` is off. With
+  nothing selected (or the selection inactive), the push selects instead, as the left
+  stick's does through the game's `SelectObjOnInput` script (found by name in any namespace,
+  `engine::find_class_any`): for each active and enabled one (`FindObjectsByType`),
+  `SelectLastSelection()`, else `SelectGameObj()` (only if they return `void`), until
+  something is selected; otherwise `EventSystem.firstSelectedGameObject`. At start the
+  script's fields and methods are logged at debug level (`dump_class`), to check that choice
+  against the left stick's. The stick is read with XInput (shared with skipping, FR-UI-55:
+  `poll_pads`, the pad tilted furthest; dead zone 8689) once per Unity frame
+  (`Time.frameCount`), only while the game window is in front and no pad's left stick
+  (beyond 7849) or D-pad is in use. `nav::StickRepeat` gives the moves: the dominant axis's
+  direction at once when pushed past 0.5 (released below 0.35) or turned, then after the
+  module's `m_RepeatDelay` and every `1 / m_InputActionsPerSecond` (read from
+  `EventSystem.current.m_CurrentInputModule` once it exists; 0.5 s and 10 otherwise). A move
+  runs as a deferred action, after the frame callback, because the navigation fix's filter
+  doesn't run inside a busy hook. Each move is logged at debug level. Reported as
+  `right_stick` (`[features] navigation`).
 - **Evidence menu buttons (FR-UI-53).** Input goes through Rewired (player
   `Player0`). Default controller bindings: *Present* = RB, *Press* = LB (also
   *Expand Profile*, *Detect Magic*), *Text Log* = Y; there are no tab actions
@@ -417,7 +444,8 @@ sizing = true                 ; units dialogue_box, narrator_box, dialogue_text_
                               ; psych_profile_text
 text_log = true               ; unit text_log; global skip_seen
 pause_when_unfocused = true
-navigation = true             ; globals investigation_shortcuts, investigation_selection, evidence_buttons
+navigation = true             ; globals investigation_shortcuts, investigation_selection, evidence_buttons,
+                              ; right_stick
 visibility = true             ; unit save_menu; global selection_border
 game_fixes = true             ; unit text_log_line_restore; globals gamepad_navigation, psych_profile
 ```

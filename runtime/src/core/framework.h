@@ -21,6 +21,7 @@ extern const char *const kSkipSeen;
 extern const char *const kPsychProfile;
 extern const char *const kInvestigationShortcuts;
 extern const char *const kInvestigationSelection;
+extern const char *const kRightStick;
 
 class Log {
   public:

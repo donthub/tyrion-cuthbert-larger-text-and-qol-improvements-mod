@@ -28,6 +28,9 @@ struct Rect {
 
 // Finds a class in any loaded assembly. Returns nullptr when missing.
 Class *find_class(const char *ns, const char *name);
+// Finds a class by name alone, in any namespace (the first match). Walks every
+// class of every assembly: for start-up only.
+Class *find_class_any(const char *name);
 // Finds a method on the class or a base class. `params` are full type names;
 // an empty list matches any overload with `argc` parameters.
 const MethodInfo *find_method(Class *klass, const char *name, int argc,

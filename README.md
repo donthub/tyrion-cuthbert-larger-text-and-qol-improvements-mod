@@ -14,6 +14,7 @@ Makes the game's text easier to read on small screens such as the Steam Deck, an
 - **Pause when unfocused:** the game no longer reacts to input while another window has focus.
 - **Controller navigation (fixes a bug of the game):** moving the selection in a menu stays on that menu's visible buttons and wraps around within it, instead of jumping to hidden buttons behind it, where the highlight disappeared. The Save/Load slots (empty ones too) and the evidence items (as a grid, by row and column) wrap around. In deductions, A (or Enter) only advances dialogue shown over the sentence, e.g. after a wrong answer, instead of also pressing *Submit* behind it.
 - **Investigation shortcuts:** Start opens the menus from the Examine/Talk/Move/Present/Menus choice, as in dialogue, and B acts as *Back* on the *Talk* screen and as *Cancel* on the *Move* screen. Going back to the choice (from Examine, Talk, Move, Present or Menus) keeps the option you used selected, instead of the first one; after travelling with *Move* or loading a game, the game's default is selected.
+- **Right stick:** moves the selection like the left stick and the D-pad, wherever they do (menus, lists, the evidence grid, the investigation choice, dropdowns), including holding it to repeat. The left stick and the D-pad are unchanged. It reads the controller through XInput, as LT for skipping does: Steam Input (also on the Steam Deck) presents every controller that way.
 - **Evidence menu with a controller:** Y presents the selected evidence (instead of RB), and the button icon shows Y. LB and RB switch between Clues, Spells and People (wrapping around). Keyboard and mouse are unchanged.
 - **Autoplay delay:** with the game's *Autoplay* on, the mod waits longer after a line has finished before the next one starts: +1 s by default, from *Game default* up to +5 s in the Mod tab (*Autoplay Delay*), or up to 10 s in the config.
 - **Skip read text:** hold LT, Ctrl or the middle mouse button, or hold the mouse on the new *skip* button on the dialogue box (its icon shows LT with a controller), to skip lines you have already read, in this or any other save and playthrough. A skipped line is shown in full at once and the game moves on, as if you pressed A (so skipping also turns *Autoplay* off, as A does). Skipping stops at the first unread line, at choices, deductions and other interactive screens, and at cross-examination testimony. The mod keeps the read lines in `TyrionCuthbertImprovementsMod/seen_lines.txt`; lines read before this version are not in it yet.
@@ -64,7 +65,7 @@ Open *Settings* (from the title screen or the pause menu) and select **Mod**, be
 | *Sizing* | dialogue, narrator and cross-examination boxes; story images; evidence menu and the evidence popup; the expanded Psychological Profile |
 | *Text Log* | text log size; skipping read text |
 | *Pause in Background* | pause when unfocused |
-| *Navigation* | Start/B in investigations; the investigation choice keeps the option used last; evidence menu with a controller |
+| *Navigation* | the right stick; Start/B in investigations; the investigation choice keeps the option used last; evidence menu with a controller |
 | *Visibility* | Save/Load menu dates and "(latest)"; selection border |
 | *Game Fixes* | controller navigation in menus; A in deductions; the current line after closing the text log; the Psychological Profile after Move or loading a save |
 
@@ -87,7 +88,7 @@ autoplay_delay = 1.0        ; autoplay: extra seconds before the next line, 0.0 
 sizing = true                 ; dialogue/narrator/cross-examination boxes, story images, evidence menu and popup, Psychological Profile
 text_log = true               ; text log size/width, skipping read lines
 pause_when_unfocused = true   ; ignore input while the game is in the background
-navigation = true             ; Start/B in investigations, choice keeps its option; evidence menu: Y presents, LB/RB switch tabs
+navigation = true             ; right stick moves; Start/B in investigations, choice keeps its option; evidence menu: Y presents, LB/RB switch tabs
 visibility = true             ; Save/Load menu: ISO dates, "(latest)" marker; gold border on the selection
 game_fixes = true             ; game bug fixes: menu navigation, deduction Submit, text log line, Psychological Profile
 ```

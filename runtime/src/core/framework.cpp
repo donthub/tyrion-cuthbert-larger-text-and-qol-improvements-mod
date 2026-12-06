@@ -10,6 +10,7 @@ const char *const kSkipSeen = "skip_seen";
 const char *const kPsychProfile = "psych_profile";
 const char *const kInvestigationShortcuts = "investigation_shortcuts";
 const char *const kInvestigationSelection = "investigation_selection";
+const char *const kRightStick = "right_stick";
 
 const char *comp_name(Comp c) {
     static const char *const names[] = {"TMP_Text", "SuperTextMesh", "RawImage", "Graphic",
@@ -79,6 +80,11 @@ Runtime::Runtime(const Settings &settings, Log &log, std::vector<std::unique_ptr
     buttons.key = "evidence_buttons";
     buttons.config_key = "navigation";
     slots_.push_back(std::move(buttons));
+    // The right stick moves the selection like the left stick (FR-UI-51d).
+    Slot stick;
+    stick.key = kRightStick;
+    stick.config_key = "navigation";
+    slots_.push_back(std::move(stick));
     // Longer autoplay wait (FR-UI-54): a number, off at 0 (the game's own wait).
     Slot delay;
     delay.key = delay.config_key = kAutoplayDelay;

@@ -90,4 +90,30 @@ class OptionMemory {
     int setup_ = 0;    // frames waited for the options' names
 };
 
+// The right stick moves the selection like the left stick (FR-UI-51d).
+// A raw XInput thumb axis (-32768..32767) as an axis value in [-1, 1]: 0 inside
+// the dead zone, rising from 0 at its edge to 1 at full tilt.
+float stick_axis(int raw, int deadzone);
+
+// Turns the right stick, sampled once per frame, into moves of the selection,
+// timed as the game's input module times the left stick: a move at once when
+// the stick is pushed (or turned to another direction), then, while it is held,
+// the next one after `repeat_delay` seconds and the others `1 / per_second`
+// apart. The axis the stick is pushed furthest along gives the direction (y up).
+// Pushed at kPress, released below kRelease, so a stick resting near the
+// threshold doesn't move the selection again and again.
+class StickRepeat {
+  public:
+    static constexpr float kPress = 0.5f;
+    static constexpr float kRelease = 0.35f;
+    // True, with `dir` set, when a move is due at time `now` (seconds).
+    bool frame(float x, float y, double now, float repeat_delay, float per_second, Dir &dir);
+
+  private:
+    bool held_ = false;
+    Dir dir_ = Dir::Up;
+    int moves_ = 0;      // moves since the push
+    double last_ = 0.0;  // time of the last move
+};
+
 }  // namespace ltm::nav
