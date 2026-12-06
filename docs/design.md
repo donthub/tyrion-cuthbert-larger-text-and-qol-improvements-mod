@@ -209,6 +209,20 @@ Loading sequence:
   touched later. A cancelled popup never reaches `SaveToSlot`. Logged at debug level.
   A missing class, method or the detour disables only this feature. Reported as
   `save_return` (`[features] navigation`).
+- **Hide GUI toggle (FR-UI-51f).** `DialogueToolbar.Update` hides the dialogue box when
+  Rewired's `GetButtonDown(HIDE_GUI)` (`"Hide GUI"`, R3) is true: the box's `CanvasGroup`
+  goes to alpha 0, not interactable, and a static flag that holds the dialogue back is
+  set. `DialogueBox.Update` shows it again on `Player.GetAnyButtonDown()` while its alpha
+  is 0 (and `SetGUIActive` left it active): alpha 1, interactable, flag cleared. That is
+  what A or a click does. R3 is a button too, so a second press shows the box, but the
+  toolbar then hides it again in the same frame. `DialogueBox.SetGUIVisible(true)` alone
+  is no fix: it leaves the flag set and the dialogue stops. The frame tick (after the
+  game's updates) notes the frame at whose end `DialogueBoxParams.currentDialogueBox` is
+  hidden (`IsGUIVisible()`); in the following frame, a result filter on
+  `Player.GetButtonDown(string)` (shared with FR-UI-53) answers false for `HIDE_GUI`, so
+  only the game's own any-button path runs. The `DialogueBoxParams` object comes from a
+  postfix on its `Update` (sharing skip_seen's slot). Logged at debug level. Reported as
+  `gui_toggle` (`[features] navigation`).
 - **Evidence menu buttons (FR-UI-53).** Input goes through Rewired (player
   `Player0`). Default controller bindings: *Present* = RB, *Press* = LB (also
   *Expand Profile*, *Detect Magic*), *Text Log* = Y; there are no tab actions
@@ -490,7 +504,7 @@ sizing = true                 ; units dialogue_box, narrator_box, dialogue_text_
 text_log = true               ; unit text_log; global skip_seen
 pause_when_unfocused = true
 navigation = true             ; globals investigation_shortcuts, investigation_selection, evidence_buttons,
-                              ; right_stick, save_return
+                              ; right_stick, save_return, gui_toggle
 visibility = true             ; unit save_menu; global selection_border
 game_fixes = true             ; unit text_log_line_restore; globals gamepad_navigation, psych_profile,
                               ; flashback_menus

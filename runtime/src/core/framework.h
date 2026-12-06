@@ -23,6 +23,7 @@ extern const char *const kInvestigationShortcuts;
 extern const char *const kInvestigationSelection;
 extern const char *const kRightStick;
 extern const char *const kSaveReturn;
+extern const char *const kGuiToggle;
 extern const char *const kFlashbackMenus;
 
 class Log {

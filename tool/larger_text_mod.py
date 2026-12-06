@@ -54,7 +54,7 @@ FEATURES = (
     ("pause_when_unfocused", "Game pauses while another window has focus"),
     ("navigation", "Controller shortcuts: the right stick moves like the left stick; Start/B in investigations; the investigation choice keeps the option "
                    "used last; evidence menu: Y presents, LB/RB switch Clues/Spells/People; after saving, the saved slot is "
-                   "selected"),
+                   "selected; R3 shows the hidden GUI again"),
     ("visibility", "Save/Load menu: YYYY-MM-DD HH:mm dates, newest save marked (latest); gold border on the "
                    "selected save slot, evidence item and popup button"),
     ("game_fixes", "Fixes for game bugs: controller navigation stays in the open menu, wraps in lists, the "

@@ -797,6 +797,7 @@ void psych_frame();
 void right_stick_frame();
 void save_return_frame();
 void flashback_frame();
+void gui_toggle_frame();
 
 void on_frame(Object *) {
     ++g_frames;
@@ -814,6 +815,7 @@ void on_frame(Object *) {
     right_stick_frame();
     save_return_frame();
     flashback_frame();
+    gui_toggle_frame();
     if (g_commands && g_frames % 30 == 0) poll_commands();
 }
 
@@ -3246,6 +3248,109 @@ void install_flashback_menus() {
     g_runtime->global_applied(kFlashbackMenus);
 }
 
+// --- the Hide GUI input shows the GUI again (FR-UI-51f) ------------------------------
+// DialogueToolbar.Update hides the dialogue box when Rewired's
+// GetButtonDown(DialogueToolbar.HIDE_GUI) is true (R3): alpha 0, not
+// interactable, and a flag that holds the dialogue back. DialogueBox.Update
+// shows it again on GetAnyButtonDown while it is hidden (A, a click): alpha 1,
+// and it clears that flag. R3 is a button too, so a second press does show it,
+// but the toolbar hides it again in the same frame. While the current box
+// (DialogueBoxParams.currentDialogueBox) was hidden when the frame began, the
+// mod answers false to the toolbar's query, so R3 does what A does. The state
+// is read by the frame tick, after the game's updates; the DialogueBoxParams
+// object is taken from its Update. Reported as gui_toggle ([features] navigation).
+
+struct GuiToggleFix {
+    bool ready = false;
+    Class *time = nullptr, *params = nullptr;
+    il2cpp::FieldInfo *current_box = nullptr;
+    const MethodInfo *visible = nullptr;
+    std::string action;  // the Rewired action
+    il2cpp::GCHandle params_obj = 0;
+    int hidden_frame = -1;  // the last frame at whose end the box was hidden
+    int logged_frame = -1;  // the last frame a press was let through to show it
+    std::string error;      // the last frame skipped, logged once
+};
+GuiToggleFix g_gt;
+
+bool gui_toggle_on() { return g_gt.ready && g_runtime && g_runtime->global_enabled(kGuiToggle); }
+
+int frame_count(Class *time) { return engine::unbox<int32_t>(invoke(method(time, "get_frameCount", 0), nullptr)); }
+
+void on_gui_toggle_update(Object *self) {
+    if (!self || !gui_toggle_on() || il2cpp::il2cpp_object_get_class(self) != g_gt.params) return;
+    if (gc_target(g_gt.params_obj) != self) gc_set(g_gt.params_obj, self);
+}
+
+void gui_toggle_frame() {
+    GuiToggleFix &t = g_gt;
+    if (!gui_toggle_on()) return;
+    try {
+        Object *params = gc_target(t.params_obj);
+        Object *box = params ? field_object(params, t.current_box) : nullptr;
+        if (!box || !g_ui->alive(box) || engine::unbox<bool>(invoke(t.visible, box))) return;
+        t.hidden_frame = frame_count(t.time);
+        t.error.clear();
+    } catch (const std::exception &e) {
+        // A scene change can leave the box being destroyed: only this frame
+        // is skipped, the feature stays on.
+        if (e.what() != t.error) {
+            t.error = e.what();
+            g_log.write(Level::Warn, std::string("gui_toggle: skipped a frame: ") + e.what());
+        }
+    }
+}
+
+// The toolbar's Hide GUI query: not while the box is hidden since the last frame.
+bool filter_hide_gui(Object *, String *action, bool result, BoolOriginal, const MethodInfo *) {
+    GuiToggleFix &t = g_gt;
+    if (!result || t.hidden_frame < 0 || !gui_toggle_on() || !equals(action, t.action.c_str())) return result;
+    int frame = frame_count(t.time);
+    if (frame != t.hidden_frame + 1) return result;
+    if (frame != t.logged_frame) {
+        t.logged_frame = frame;
+        g_log.write(Level::Debug, "gui_toggle: the GUI is hidden; the press shows it as any button does");
+    }
+    return false;
+}
+
+void install_gui_toggle() {
+    if (!g_runtime->global_enabled(kGuiToggle)) return;
+    auto fail = [](const std::string &reason) { g_runtime->global_failed(kGuiToggle, reason); };
+    GuiToggleFix &t = g_gt;
+    t.time = engine::find_class("UnityEngine", "Time");
+    t.params = engine::find_class("VisualNovel", "DialogueBoxParams");
+    Class *box = engine::find_class("VisualNovel", "DialogueBox");
+    Class *toolbar = engine::find_class("VisualNovel", "DialogueToolbar");
+    Class *player = engine::find_class("Rewired", "Player");
+    if (!t.time || !t.params || !box || !toolbar || !player) return fail("a game, Rewired or Unity class is missing");
+    t.current_box = il2cpp::il2cpp_class_get_field_from_name(t.params, "currentDialogueBox");
+    if (!t.current_box || is_static(t.current_box)) return fail("DialogueBoxParams.currentDialogueBox is missing");
+    std::string action;
+    try {
+        action = static_string(toolbar, "HIDE_GUI");
+    } catch (const std::exception &) {
+        return fail("DialogueToolbar.HIDE_GUI not found");
+    }
+    if (action.empty()) return fail("DialogueToolbar.HIDE_GUI is empty");
+    t.visible = engine::find_method(box, "IsGUIVisible", 0);
+    const MethodInfo *update = engine::find_method(t.params, "Update", 0);
+    const MethodInfo *button_down = engine::find_method(player, "GetButtonDown", 1, {"System.String"});
+    if (!t.visible || !update || !returns_as_shaped(update, Shape::Instance0) || !button_down ||
+        !engine::find_method(t.time, "get_frameCount", 0))
+        return fail("a method the feature calls is missing");
+    if (!returns_as_shaped(button_down, Shape::InstanceStrRetBool))
+        return fail("Player.GetButtonDown has an unexpected return type");
+    t.action = action;
+    std::string error;
+    if (!hook(update, Shape::Instance0, false, on_gui_toggle_update, error)) return fail("DialogueBoxParams.Update: " + error);
+    if (!hook(button_down, Shape::InstanceStrRetBool, false, nullptr, error, nullptr, nullptr, filter_hide_gui))
+        return fail("Player.GetButtonDown: " + error);
+    t.ready = true;
+    g_log.write(Level::Info, "gui_toggle: action '" + action + "'");
+    g_runtime->global_applied(kGuiToggle);
+}
+
 // A save is loaded: its bar, if it was made with one, comes back.
 Object *psych_load_state(Object *self, String *text, const MethodInfo *mi) {
     psych_note([&] {
@@ -3473,6 +3578,7 @@ void install(bool all) {
     if (all) install_skip_seen();
     if (all) install_psych_profile();
     if (all) install_flashback_menus();
+    if (all) install_gui_toggle();
     for (int t = 0; t < kTargetCount; ++t) {
         if (!hooked[t]) g_runtime->target_unavailable(static_cast<Target>(t), "no hook point: " + reasons[t]);
     }

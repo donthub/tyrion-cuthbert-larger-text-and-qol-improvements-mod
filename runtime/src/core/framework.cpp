@@ -12,6 +12,7 @@ const char *const kInvestigationShortcuts = "investigation_shortcuts";
 const char *const kInvestigationSelection = "investigation_selection";
 const char *const kRightStick = "right_stick";
 const char *const kSaveReturn = "save_return";
+const char *const kGuiToggle = "gui_toggle";
 const char *const kFlashbackMenus = "flashback_menus";
 
 const char *comp_name(Comp c) {
@@ -92,6 +93,11 @@ Runtime::Runtime(const Settings &settings, Log &log, std::vector<std::unique_ptr
     save_return.key = kSaveReturn;
     save_return.config_key = "navigation";
     slots_.push_back(std::move(save_return));
+    // The Hide GUI input shows the hidden GUI again (FR-UI-51f).
+    Slot gui_toggle;
+    gui_toggle.key = kGuiToggle;
+    gui_toggle.config_key = "navigation";
+    slots_.push_back(std::move(gui_toggle));
     // Longer autoplay wait (FR-UI-54): a number, off at 0 (the game's own wait).
     Slot delay;
     delay.key = delay.config_key = kAutoplayDelay;

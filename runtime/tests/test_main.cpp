@@ -1223,6 +1223,7 @@ TEST(global_feature_reporting) {
     CHECK(rt.global_enabled("evidence_buttons"));
     CHECK(rt.global_enabled("right_stick"));
     CHECK(rt.global_enabled("save_return"));
+    CHECK(rt.global_enabled("gui_toggle"));
     Settings off = settings();
     off.features["navigation"] = false;
     MemLog off_log;
@@ -1239,6 +1240,8 @@ TEST(global_feature_reporting) {
     CHECK(off_log.has("FEATURE right_stick disabled"));
     CHECK(!off_rt.global_enabled("save_return"));
     CHECK(off_log.has("FEATURE save_return disabled"));
+    CHECK(!off_rt.global_enabled("gui_toggle"));
+    CHECK(off_log.has("FEATURE gui_toggle disabled"));
     CHECK(off_rt.global_enabled("skip_seen"));
     // The autoplay delay: on with any extra time, off at 0 (the game's own wait).
     CHECK(rt.global_enabled("autoplay_delay"));
@@ -1279,6 +1282,7 @@ TEST(global_feature_reporting) {
     CHECK(fixes_rt.global_enabled("evidence_buttons"));
     CHECK(fixes_rt.global_enabled("right_stick"));
     CHECK(fixes_rt.global_enabled("save_return"));
+    CHECK(fixes_rt.global_enabled("gui_toggle"));
 }
 
 TEST(nav_stick_axis) {
