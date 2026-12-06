@@ -12,6 +12,7 @@ const char *const kInvestigationShortcuts = "investigation_shortcuts";
 const char *const kInvestigationSelection = "investigation_selection";
 const char *const kRightStick = "right_stick";
 const char *const kSaveReturn = "save_return";
+const char *const kFlashbackMenus = "flashback_menus";
 
 const char *comp_name(Comp c) {
     static const char *const names[] = {"TMP_Text", "SuperTextMesh", "RawImage", "Graphic",
@@ -105,6 +106,11 @@ Runtime::Runtime(const Settings &settings, Log &log, std::vector<std::unique_ptr
     psych.key = kPsychProfile;
     psych.config_key = "game_fixes";
     slots_.push_back(std::move(psych));
+    // Menus in colour during flashbacks (FR-UI-57), a game bug fix.
+    Slot flashback;
+    flashback.key = kFlashbackMenus;
+    flashback.config_key = "game_fixes";
+    slots_.push_back(std::move(flashback));
     for (Slot &slot : slots_) {
         if (slot.unit && slot.unit->always_on()) continue;
         bool on = slot.key == kAutoplayDelay ? settings_.autoplay_delay > 0.0 : settings_.feature(slot.config_key);

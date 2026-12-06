@@ -1260,6 +1260,7 @@ TEST(global_feature_reporting) {
     CHECK(skip_log.has("FEATURE skip_seen disabled"));
     // The game fixes: on by default, off with the Game Fixes switch.
     CHECK(rt.global_enabled("psych_profile"));
+    CHECK(rt.global_enabled("flashback_menus"));
     Settings no_fixes = settings();
     no_fixes.features["game_fixes"] = false;
     MemLog fixes_log;
@@ -1267,6 +1268,8 @@ TEST(global_feature_reporting) {
     fixes_rt.report_disabled();
     CHECK(!fixes_rt.global_enabled("psych_profile"));
     CHECK(!fixes_rt.global_enabled("gamepad_navigation"));
+    CHECK(!fixes_rt.global_enabled("flashback_menus"));
+    CHECK(fixes_log.has("FEATURE flashback_menus disabled"));
     CHECK(fixes_log.has("FEATURE psych_profile disabled"));
     CHECK(fixes_log.has("FEATURE gamepad_navigation disabled"));
     CHECK(fixes_log.has("FEATURE text_log_line_restore disabled"));

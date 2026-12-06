@@ -67,7 +67,7 @@ Open *Settings* (from the title screen or the pause menu) and select **Mod**, be
 | *Pause in Background* | pause when unfocused |
 | *Navigation* | the right stick; Start/B in investigations; the investigation choice keeps the option used last; evidence menu with a controller; the saved slot selected after saving |
 | *Visibility* | Save/Load menu dates and "(latest)"; selection border |
-| *Game Fixes* | controller navigation in menus; A in deductions; the current line after closing the text log; the Psychological Profile after Move or loading a save |
+| *Game Fixes* | controller navigation in menus; A in deductions; the current line after closing the text log; the Psychological Profile after Move or loading a save; menus in colour during flashbacks |
 
  A change is saved to `config.ini` immediately and **takes effect the next time the game starts**.
 

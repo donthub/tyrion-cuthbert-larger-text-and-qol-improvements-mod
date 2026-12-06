@@ -796,6 +796,7 @@ void deduction_frame();
 void psych_frame();
 void right_stick_frame();
 void save_return_frame();
+void flashback_frame();
 
 void on_frame(Object *) {
     ++g_frames;
@@ -812,6 +813,7 @@ void on_frame(Object *) {
     psych_frame();
     right_stick_frame();
     save_return_frame();
+    flashback_frame();
     if (g_commands && g_frames % 30 == 0) poll_commands();
 }
 
@@ -3049,6 +3051,201 @@ void install_save_return() {
     g_runtime->global_applied(kSaveReturn);
 }
 
+// --- menus in colour during flashbacks (FR-UI-57) ------------------------------------
+// A flashback greys the screen with a post-processing Volume (VNEffects, its
+// flashBackEffect), which also greys the menus drawn over it. While a menu is
+// open (PauseMenu, SaveMenu, SettingsMenu, TextLogGUI, ItemMenu; a GUIConfirm
+// only while one of them was open the frame before) the volume is disabled
+// (Behaviour.enabled, so the game's weight tween is left alone) and enabled
+// again once they close. Reported as flashback_menus ([features] game_fixes).
+
+struct FlashbackFix {
+    bool ready = false;
+    Class *effects = nullptr, *volume = nullptr, *time = nullptr, *confirm = nullptr;
+    std::vector<Class *> menus;
+    il2cpp::FieldInfo *instance = nullptr;  // VNEffects.instance (static), optional
+    il2cpp::FieldInfo *flashback = nullptr;  // VNEffects.flashBackEffect
+    il2cpp::FieldInfo *weight = nullptr;     // Volume.weight
+    const MethodInfo *get_volume = nullptr;  // VNEffects.GetVolume(string), for a name
+    bool by_name = false;                    // flashBackEffect is a string
+    const MethodInfo *find_first = nullptr, *get_component = nullptr, *get_enabled = nullptr,
+                     *set_enabled = nullptr, *active_and_enabled = nullptr;
+    il2cpp::GCHandle owner = 0;     // the VNEffects object the volume belongs to
+    il2cpp::GCHandle current = 0;   // its flashback volume
+    il2cpp::GCHandle disabled = 0;  // the volume the mod disabled
+    int frame = -1;
+    uint64_t next_lookup = 0;
+    bool was_open = false;
+    std::string open_reason;
+};
+FlashbackFix g_fb;
+
+Object *gc_target(il2cpp::GCHandle h) { return h ? il2cpp::il2cpp_gchandle_get_target(h) : nullptr; }
+
+void gc_set(il2cpp::GCHandle &h, Object *o) {
+    if (h) il2cpp::il2cpp_gchandle_free(h);
+    h = o ? il2cpp::il2cpp_gchandle_new(o, false) : 0;
+}
+
+// `o` as a Volume: the object itself, a GameObject's Volume, or an
+// EffectVolume's `effectVolume`.
+Object *as_volume(Object *o, bool nested = false) {
+    if (!o) return nullptr;
+    if (engine::is_a(o, g_fb.volume)) return o;
+    if (engine::is_a(o, g_classes->GameObject)) return invoke(g_fb.get_component, o, {engine::type_object(g_fb.volume)});
+    if (nested) return nullptr;
+    il2cpp::FieldInfo *f = il2cpp::il2cpp_class_get_field_from_name(il2cpp::il2cpp_object_get_class(o), "effectVolume");
+    return f ? as_volume(field_object(o, f), true) : nullptr;
+}
+
+// The VNEffects object, or null; looked up again at most every 30 frames when gone.
+Object *flashback_owner() {
+    Object *fx = gc_target(g_fb.owner);
+    if (fx && g_ui->alive(fx)) return fx;
+    if (g_frames < g_fb.next_lookup) return nullptr;
+    g_fb.next_lookup = g_frames + 30;
+    fx = nullptr;
+    if (g_fb.instance) il2cpp::il2cpp_field_static_get_value(g_fb.instance, &fx);
+    if (!fx || !g_ui->alive(fx)) fx = invoke(g_fb.find_first, nullptr, {engine::type_object(g_fb.effects)});
+    gc_set(g_fb.owner, fx);
+    gc_set(g_fb.current, nullptr);
+    if (!fx) return nullptr;
+    Object *volume = nullptr;
+    if (g_fb.by_name) {
+        String *name = reinterpret_cast<String *>(field_object(fx, g_fb.flashback));
+        if (name) {
+            uint32_t iflags = 0;
+            bool stat = (il2cpp::il2cpp_method_get_flags(g_fb.get_volume, &iflags) & 0x10) != 0;
+            volume = as_volume(invoke(g_fb.get_volume, stat ? nullptr : fx, {name}));
+        }
+        g_log.write(Level::Debug, "flashback_menus: flashback effect '" + engine::to_utf8(name) + "', volume " +
+                                      (volume ? "found" : "missing"));
+    } else {
+        volume = as_volume(field_object(fx, g_fb.flashback));
+        g_log.write(Level::Debug, std::string("flashback_menus: flashback volume ") + (volume ? "found" : "missing"));
+    }
+    gc_set(g_fb.current, volume);
+    return fx;
+}
+
+// The menu class with an active instance, or empty.
+std::string open_menu() {
+    for (Class *k : g_fb.menus)
+        if (invoke(g_fb.find_first, nullptr, {engine::type_object(k)})) return il2cpp::il2cpp_class_get_name(k);
+    if (g_fb.was_open && g_fb.confirm && invoke(g_fb.find_first, nullptr, {engine::type_object(g_fb.confirm)}))
+        return il2cpp::il2cpp_class_get_name(g_fb.confirm);
+    return {};
+}
+
+void set_volume_enabled(Object *volume, bool on) {
+    invoke(g_fb.set_enabled, volume, {&on});
+}
+
+// Enables the volume the mod disabled again, if it still exists.
+void restore_flashback(const char *why) {
+    Object *held = gc_target(g_fb.disabled);
+    gc_set(g_fb.disabled, nullptr);
+    if (!held || !g_ui->alive(held)) return;
+    set_volume_enabled(held, true);
+    g_log.write(Level::Debug, std::string("flashback_menus: greyscale back on (") + why + ")");
+}
+
+void flashback_frame() {
+    if (!g_fb.ready || !g_runtime->global_enabled(kFlashbackMenus)) return;
+    try {
+        int frame = engine::unbox<int32_t>(invoke(method(g_fb.time, "get_frameCount", 0), nullptr));
+        if (frame == g_fb.frame) return;
+        g_fb.frame = frame;
+        flashback_owner();
+        Object *volume = gc_target(g_fb.current);
+        if (volume && !g_ui->alive(volume)) volume = nullptr;
+        Object *held = gc_target(g_fb.disabled);
+        if (held && held != volume) {
+            restore_flashback("the effect changed");
+            held = nullptr;
+        }
+        bool greyed = false;
+        if (volume && !held && engine::unbox<bool>(invoke(g_fb.active_and_enabled, volume))) {
+            float weight = 0.0f;
+            il2cpp::il2cpp_field_get_value(volume, g_fb.weight, &weight);
+            greyed = weight > 0.0f;
+        }
+        if (!greyed && !held) {
+            g_fb.was_open = false;
+            return;
+        }
+        std::string menu = open_menu();
+        g_fb.was_open = !menu.empty();
+        if (menu.empty()) {
+            g_fb.open_reason.clear();
+            restore_flashback("menus closed");
+            return;
+        }
+        if (menu != g_fb.open_reason) g_log.write(Level::Debug, "flashback_menus: menu open: " + menu);
+        g_fb.open_reason = menu;
+        // The game may enable it again itself while a menu is open.
+        if (engine::unbox<bool>(invoke(g_fb.get_enabled, volume))) {
+            set_volume_enabled(volume, false);
+            if (!held) g_log.write(Level::Debug, "flashback_menus: greyscale off while " + menu + " is open");
+        }
+        gc_set(g_fb.disabled, volume);
+    } catch (const std::exception &e) {
+        g_fb.ready = false;
+        try {
+            restore_flashback("stopping");
+        } catch (...) {
+        }
+        g_runtime->global_failed(kFlashbackMenus, e.what());
+    }
+}
+
+void install_flashback_menus() {
+    if (!g_runtime->global_enabled(kFlashbackMenus)) return;
+    auto fail = [](const std::string &reason) { g_runtime->global_failed(kFlashbackMenus, reason); };
+    FlashbackFix &f = g_fb;
+    f.effects = engine::find_class("VisualNovel", "VNEffects");
+    if (!f.effects) f.effects = engine::find_class_any("VNEffects");
+    f.volume = engine::find_class("UnityEngine.Rendering", "Volume");
+    f.time = engine::find_class("UnityEngine", "Time");
+    Class *behaviour = engine::find_class("UnityEngine", "Behaviour");
+    Class *pause = engine::find_class("VisualNovel", "PauseMenu");
+    if (!pause) pause = engine::find_class_any("PauseMenu");
+    if (!f.effects || !f.volume || !f.time || !behaviour) return fail("a game or Unity class is missing");
+    if (!pause) return fail("PauseMenu not found");
+    f.menus = {pause};
+    for (Comp c : {Comp::SaveMenu, Comp::SettingsMenu, Comp::TextLogGUI, Comp::ItemMenu})
+        if (Class *k = g_classes->comp[static_cast<int>(c)]) f.menus.push_back(k);
+        else g_log.write(Level::Warn, std::string("flashback_menus: ") + comp_name(c) + " not found; it stays grey");
+    f.confirm = g_classes->comp[static_cast<int>(Comp::GuiConfirm)];
+    f.flashback = il2cpp::il2cpp_class_get_field_from_name(f.effects, "flashBackEffect");
+    f.weight = il2cpp::il2cpp_class_get_field_from_name(f.volume, "weight");
+    il2cpp::FieldInfo *instance = il2cpp::il2cpp_class_get_field_from_name(f.effects, "instance");
+    f.instance = instance && is_static(instance) ? instance : nullptr;
+    if (!f.flashback || is_static(f.flashback) || !f.weight) return fail("a field the fix reads is missing");
+    char *t = il2cpp::il2cpp_type_get_name(il2cpp::il2cpp_field_get_type(f.flashback));
+    std::string type = t ? t : "";
+    if (t) il2cpp::il2cpp_free(t);
+    g_log.write(Level::Debug, "flashback_menus: VNEffects.flashBackEffect is " + type);
+    Class *field_class = il2cpp::il2cpp_class_from_type(il2cpp::il2cpp_field_get_type(f.flashback));
+    f.by_name = type == "System.String";
+    if (f.by_name) {
+        f.get_volume = engine::find_method(f.effects, "GetVolume", 1, {"System.String"});
+        if (!f.get_volume) return fail("VNEffects.GetVolume(string) not found");
+    } else if (!field_class || il2cpp::il2cpp_class_is_valuetype(field_class)) {
+        return fail("VNEffects.flashBackEffect is " + type);
+    }
+    f.find_first = engine::find_method(g_classes->Object, "FindFirstObjectByType", 1, {"System.Type"});
+    f.get_component = engine::find_method(g_classes->GameObject, "GetComponent", 1, {"System.Type"});
+    f.get_enabled = engine::find_method(behaviour, "get_enabled", 0);
+    f.set_enabled = engine::find_method(behaviour, "set_enabled", 1, {"System.Boolean"});
+    f.active_and_enabled = engine::find_method(behaviour, "get_isActiveAndEnabled", 0);
+    if (!f.find_first || !f.get_component || !f.get_enabled || !f.set_enabled || !f.active_and_enabled ||
+        !engine::find_method(f.time, "get_frameCount", 0))
+        return fail("a method the fix calls is missing");
+    f.ready = true;
+    g_runtime->global_applied(kFlashbackMenus);
+}
+
 // A save is loaded: its bar, if it was made with one, comes back.
 Object *psych_load_state(Object *self, String *text, const MethodInfo *mi) {
     psych_note([&] {
@@ -3275,6 +3472,7 @@ void install(bool all) {
     if (all) install_autoplay_delay();
     if (all) install_skip_seen();
     if (all) install_psych_profile();
+    if (all) install_flashback_menus();
     for (int t = 0; t < kTargetCount; ++t) {
         if (!hooked[t]) g_runtime->target_unavailable(static_cast<Target>(t), "no hook point: " + reasons[t]);
     }

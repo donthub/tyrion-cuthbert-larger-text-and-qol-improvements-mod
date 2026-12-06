@@ -315,6 +315,23 @@ Loading sequence:
   600 frames of that keeps it. A bar shown before the first Move after loading a game
   without such a record has no known location and isn't restored. Reported as
   `psych_profile` (`[features] game_fixes`).
+- **Menus in colour during flashbacks (FR-UI-57), a game bug.** `VNEffects` (`flashBackEffect`,
+  `effects` of `EffectVolume` {`effectName`, `effectVolume`, ...}, `GetVolume`, `SetFlashBack`;
+  `ChangeStateRoutine` tweens the weight) greys the screen with a URP
+  `UnityEngine.Rendering.Volume`, which also greys the UI drawn by the camera. The frame tick
+  (once per `Time.frameCount`) finds the flashback volume: the `VNEffects` object (static
+  `instance` if there is one, else `FindFirstObjectByType`; looked up again at most every 30
+  frames when gone), then `flashBackEffect` as a `Volume`, a GameObject's `Volume` or an
+  `EffectVolume`'s `effectVolume`, or, when it is a string, `GetVolume(name)`. The field's type is
+  logged at debug level. Only while that volume is active with weight > 0 (or held by the mod),
+  a menu is open when `FindFirstObjectByType` finds an active `PauseMenu`, `SaveMenu`,
+  `SettingsMenu`, `TextLogGUI` or `ItemMenu`, or a `UIBase.GUIConfirm` while one of them was open
+  the frame before. Then the volume gets `Behaviour.enabled = false` (not its weight, so the
+  game's tween is left alone) and is held by a GC handle; when the menus close, or the volume
+  changes or is destroyed (loading, title screen), the held volume is enabled again. Changes
+  and the menu class are logged at debug level. A missing class, field or method disables only
+  this fix; an error re-enables the volume first. Reported as `flashback_menus`
+  (`[features] game_fixes`).
 - **Psychological Profile description (FR-UI-35a).** The profile is the "Psychological
   Profile" prefab (`Courtroom.PsychProfileGUI`; fields `description` : `TMP_Text`,
   `descriptionObj`, `expanded`; `ToggleExpand()` on *Expand Profile*). Traced in game: the root
@@ -475,7 +492,8 @@ pause_when_unfocused = true
 navigation = true             ; globals investigation_shortcuts, investigation_selection, evidence_buttons,
                               ; right_stick, save_return
 visibility = true             ; unit save_menu; global selection_border
-game_fixes = true             ; unit text_log_line_restore; globals gamepad_navigation, psych_profile
+game_fixes = true             ; unit text_log_line_restore; globals gamepad_navigation, psych_profile,
+                              ; flashback_menus
 ```
 
 Each switch covers a group of units and globals (their keys, which name them in
