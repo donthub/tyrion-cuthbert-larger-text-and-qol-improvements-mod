@@ -2959,14 +2959,15 @@ bool install_save_hook(std::string &reason) {
 // closes. A save written (SaveToSlot) arms nav::SaveReturn; the frame tick then
 // follows the selection: in a UIBase.GUIConfirm or none shown, it waits; on a
 // button inside a SaveMenuButton other than the slot itself, the slot is
-// selected as Cancel does: SaveMenuButton.SetButtonNav() (when it takes no
-// arguments), then EventSystem.SetSelectedGameObject, after the frame callback.
+// selected as Cancel does, after the frame callback: SaveMenu.SetNavigationFocus(null)
+// (the menu's focus is on the slots again, so the next Cancel closes it), then
+// EventSystem.SetSelectedGameObject.
 // Reported as save_return ([features] navigation).
 
 struct SaveReturnFix {
     bool ready = false;
     Class *time = nullptr, *event_system = nullptr;
-    const MethodInfo *button_nav = nullptr;  // SaveMenuButton.SetButtonNav(), optional
+    const MethodInfo *navigation_focus = nullptr;  // SaveMenu.SetNavigationFocus(SaveMenuButton), optional
     int frame = -1;
     nav::SaveReturn state;
 };
@@ -3008,16 +3009,14 @@ void save_return_frame() {
         }
         Handle go = g_ui->game_object_of(slot);
         g_log.write(Level::Debug, "save_return: selection " + debug_path(selected) + ", selecting the slot");
-        il2cpp::GCHandle slot_handle = il2cpp::il2cpp_gchandle_new(slot, false);
         il2cpp::GCHandle go_handle = il2cpp::il2cpp_gchandle_new(static_cast<Object *>(go), false);
-        g_deferred.push_back([slot_handle, go_handle] {
-            Object *component = il2cpp::il2cpp_gchandle_get_target(slot_handle);
+        g_deferred.push_back([go_handle] {
             Object *target = il2cpp::il2cpp_gchandle_get_target(go_handle);
-            il2cpp::il2cpp_gchandle_free(slot_handle);
             il2cpp::il2cpp_gchandle_free(go_handle);
-            if (!component || !target || !g_ui->alive(target) || !g_ui->active_in_hierarchy(target)) return;
+            if (!target || !g_ui->alive(target) || !g_ui->active_in_hierarchy(target)) return;
             try {
-                if (g_sr.button_nav) invoke(g_sr.button_nav, component);
+                Object *menu = g_sr.navigation_focus ? g_ui->enclosing(target, Comp::SaveMenu) : nullptr;
+                if (menu) invoke(g_sr.navigation_focus, menu, {nullptr});
                 Object *system = invoke(method(g_sr.event_system, "get_current", 0), nullptr);
                 if (!system) return;
                 invoke(method(g_sr.event_system, "SetSelectedGameObject", 1, {"UnityEngine.GameObject"}), system,
@@ -3047,8 +3046,10 @@ void install_save_return() {
         return fail("a method the feature calls is missing");
     std::string reason;
     if (!install_save_hook(reason)) return fail(reason);
-    r.button_nav = engine::find_method(slot, "SetButtonNav", 0);
-    if (!r.button_nav) g_log.write(Level::Debug, "save_return: SaveMenuButton.SetButtonNav() is missing; only selecting");
+    Class *menu = g_classes->comp[static_cast<int>(Comp::SaveMenu)];
+    if (menu) r.navigation_focus = engine::find_method(menu, "SetNavigationFocus", 1, {"VisualNovel.SaveMenuButton"});
+    if (!r.navigation_focus)
+        g_log.write(Level::Warn, "save_return: SaveMenu.SetNavigationFocus is missing; only selecting the slot");
     r.ready = true;
     g_runtime->global_applied(kSaveReturn);
 }

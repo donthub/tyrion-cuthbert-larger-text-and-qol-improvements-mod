@@ -203,8 +203,11 @@ Loading sequence:
   tick (once per `Time.frameCount`) then classifies the selection: none or hidden, or in
   a `UIBase.GUIConfirm`, keeps it waiting (at most 3600 frames); a selectable inside a
   `SaveMenuButton` other than the slot's own GameObject selects that slot, after the
-  frame callback: `SaveMenuButton.SetButtonNav()` when it takes no arguments (as Cancel
-  restores the slot's navigation), then `EventSystem.SetSelectedGameObject`. The slot
+  frame callback: `SaveMenu.SetNavigationFocus(null)`, as Cancel does, then
+  `EventSystem.SetSelectedGameObject`. Selecting alone isn't enough: the menu's `fileFocus`
+  would stay false (focus on a slot's buttons), and Cancel would first only set it, with
+  `MenuCloseButton` ignoring that press. If the method is missing, the slot is only selected
+  (logged as a warning). The slot
   itself or anything else ends it, so a save menu that closes after saving isn't
   touched later. A cancelled popup never reaches `SaveToSlot`. Logged at debug level.
   A missing class, method or the detour disables only this feature. Reported as
