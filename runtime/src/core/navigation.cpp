@@ -80,7 +80,8 @@ int grid_step(const std::vector<Bounds> &cells, int self, Dir dir) {
     const Bounds &me = cells[static_cast<size_t>(self)];
     Vec2 c = center(me);
     bool horizontal = dir == Dir::Left || dir == Dir::Right;
-    float tolerance = horizontal ? (me.y_max - me.y_min) / 2.0f : (me.x_max - me.x_min) / 2.0f;
+    float half_width = (me.x_max - me.x_min) / 2.0f, half_height = (me.y_max - me.y_min) / 2.0f;
+    auto same_row = [&](Vec2 a, Vec2 b) { return a.y - b.y <= half_height && b.y - a.y <= half_height; };
     // Position along the line, increasing in the direction of the press.
     auto along = [&](Vec2 p) {
         switch (dir) {
@@ -97,8 +98,8 @@ int grid_step(const std::vector<Bounds> &cells, int self, Dir dir) {
     for (size_t i = 0; i < cells.size(); ++i) {
         if (static_cast<int>(i) == self) continue;
         Vec2 p = center(cells[i]);
-        float off = horizontal ? p.y - c.y : p.x - c.x;
-        if (off > tolerance || off < -tolerance) continue;  // another row/column
+        // Left/right: the entries of this row. Up/down: those of the other rows.
+        if (same_row(p, c) != horizontal) continue;
         float at = along(p);
         if (at > here && (next < 0 || at < next_at)) {
             next = static_cast<int>(i);
@@ -109,7 +110,18 @@ int grid_step(const std::vector<Bounds> &cells, int self, Dir dir) {
             first_at = at;
         }
     }
-    return next >= 0 ? next : first;
+    int found = next >= 0 ? next : first;
+    if (horizontal || found < 0) return found;
+    // `found` is in the row to move to: its entry in this column, else its last.
+    Vec2 row = center(cells[static_cast<size_t>(found)]);
+    int last = found;
+    for (size_t i = 0; i < cells.size(); ++i) {
+        Vec2 p = center(cells[i]);
+        if (!same_row(p, row)) continue;
+        if (p.x - c.x <= half_width && c.x - p.x <= half_width) return static_cast<int>(i);
+        if (p.x > center(cells[static_cast<size_t>(last)]).x) last = static_cast<int>(i);
+    }
+    return last;
 }
 
 namespace {

@@ -2195,12 +2195,23 @@ TEST(navigation_wraps_the_evidence_grid) {
     CHECK(nav::grid_step(cells, 3, nav::Dir::Left) == 5);   // row wraps
     CHECK(nav::grid_step(cells, 4, nav::Dir::Left) == 3);
     CHECK(nav::grid_step(cells, 0, nav::Dir::Up) == 6);     // column wraps to its bottom
-    CHECK(nav::grid_step(cells, 1, nav::Dir::Up) == 4);     // shorter column
+    CHECK(nav::grid_step(cells, 1, nav::Dir::Up) == 6);     // no such column in the last row: its last item
+    CHECK(nav::grid_step(cells, 2, nav::Dir::Up) == 6);
     CHECK(nav::grid_step(cells, 6, nav::Dir::Down) == 0);   // and back to the top
-    CHECK(nav::grid_step(cells, 4, nav::Dir::Down) == 1);
+    CHECK(nav::grid_step(cells, 4, nav::Dir::Down) == 6);   // likewise going down
+    CHECK(nav::grid_step(cells, 5, nav::Dir::Down) == 6);
+    CHECK(nav::grid_step(cells, 5, nav::Dir::Up) == 2);
+    CHECK(nav::grid_step(cells, 6, nav::Dir::Up) == 3);
     CHECK(nav::grid_step(cells, 1, nav::Dir::Down) == 4);
     CHECK(nav::grid_step(cells, 6, nav::Dir::Left) == -1);  // alone in its row: stay
     CHECK(nav::grid_step(cells, 9, nav::Dir::Left) == -1);
+    cells.push_back({110, -320, 210, -220});                // two items in the last row
+    CHECK(nav::grid_step(cells, 5, nav::Dir::Down) == 7);   // the last one, not the first
+    CHECK(nav::grid_step(cells, 2, nav::Dir::Up) == 7);
+    CHECK(nav::grid_step(cells, 3, nav::Dir::Down) == 6);
+    cells.resize(3);
+    CHECK(nav::grid_step(cells, 1, nav::Dir::Down) == -1);  // a single row: stay
+    CHECK(nav::grid_step(cells, 1, nav::Dir::Up) == -1);
 }
 
 TEST(navigation_leaves_explicit_links_alone) {

@@ -51,10 +51,12 @@ int pick(const Item &self, Dir dir, const std::vector<Item> &items, const Bounds
 int step_wrapping(int index, int count, bool forward);
 
 // Grid navigation with wrap-around (the evidence items): from entry `self`,
-// the next entry in its row (left/right) or column (up/down), wrapping from one
-// end of that row or column to the other. Rows and columns are found from the
-// entries' rects: same row when the vertical centres differ by less than half
-// self's height, same column likewise by width. -1 when there is no other entry.
+// the next entry in its row (left/right), or the entry in its column of the next
+// row (up/down), wrapping from one end to the other. When the next row is too
+// short to have an entry in that column, its last (rightmost) entry. Rows and
+// columns are found from the entries' rects: same row when the vertical centres
+// differ by at most half self's height, same column likewise by width. -1 when
+// there is no other entry in the row (left/right) or no other row (up/down).
 int grid_step(const std::vector<Bounds> &cells, int self, Dir dir);
 
 // The controller shortcuts of the investigation screens (Start presses

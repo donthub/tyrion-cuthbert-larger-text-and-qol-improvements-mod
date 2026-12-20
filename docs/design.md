@@ -75,7 +75,8 @@ Loading sequence:
   the Load menu; `Selectable.Navigate` only needs the target to be active, and Submit
   on a non-interactable button does nothing). Anything else there keeps Unity's result.
   Inside a `Courtroom.ItemMenu`, a selectable whose parent has an active
-  `GridLayoutGroup` (the evidence items) moves within its row or column, found from the
+  `GridLayoutGroup` (the evidence items) moves within its row, or to the same column of
+  the next row (that row's last item when it is too short), found from the
   laid-out rects (`nav::grid_step`), wrapping at the ends; this also covers moves that
   Unity would return null for. The
   `Navigation` struct's `m_Mode`/`m_WrapAround` are read from the boxed copy with
