@@ -1,25 +1,55 @@
 # Tyrion Cuthbert: Attorney of the Arcane – Larger Text and Quality of Life Improvements Mod
 
-Makes the game's text easier to read on small screens such as the Steam Deck, and adds quality-of-life improvements and bug fixes:
+Makes the game's text easier to read on small screens such as the Steam Deck, and adds quality-of-life improvements and bug fixes.
 
-- **Dialogue, narrator and cross-examination boxes:** larger text and taller panels. The normal dialogue panel is as wide as the screen. The panel background opacity is configurable.
+## Features
+
+The features are grouped as in the mod's in-game settings tab; each group can be switched off on its own (see [Configuration](#configuration)).
+
+### Larger text (*Sizing*)
+
+- **Dialogue, narrator and cross-examination boxes:** larger text and taller panels. The normal dialogue panel is as wide as the screen, and its background opacity is configurable.
 - **Cross-examination:** *Press* and *Present* move to the top corners; the arrows sit above the panel.
 - **Story images and building plans:** shrink so they stay above the taller dialogue panel.
-- **Text log:** larger, wider, normal letter spacing. The current line no longer disappears when you close the log (fixes a bug of the game).
-- **Evidence menu (Clues, Spells, People):** larger description. The picture is on the right, with the same padding on its left and below it as between it and the panel edge. The details and View button stay beside it under the item name. When there are details, the description starts below the picture at full width; otherwise it starts below the name and wraps around the picture: lines beside it are narrower, and the text runs on at full width below it, without a gap.
-- **Evidence popup:** wider and larger, with the same picture-and-description layout: details beside the picture, and the description below the picture or, without details, wrapping around it.
-- **Psychological Profile:** the description shown when you expand a profile (LB, or a click on it) is larger, and the panel grows with it so the whole description stays readable. The heading keeps its size.
-- **Shrink to fit:** text that would not fit its box at the larger size (a very long line, name or description) is scaled down just enough to fit, but never below the game's own size.
+- **Evidence menu (Clues, Spells, People) and evidence popup:** larger description, with the picture on the right and the details and *View* button beside it. The description starts below the picture, or, when there are no details, wraps around it without a gap. The popup is also wider.
+- **Psychological Profile:** the description shown when you expand a profile (LB, or a click) is larger, and the panel grows so it stays readable.
+- **Shrink to fit:** text that would not fit its box at the larger size is scaled down just enough to fit, but never below the game's own size.
+
+### Text log and skipping (*Text Log*)
+
+- **Text log:** larger, wider, normal letter spacing.
+- **Skip read text:** hold LT, Ctrl or the middle mouse button, or hold the mouse on the new *skip* button on the dialogue box, to skip lines you have already read, in this or any other save and playthrough.
+  - A skipped line is shown in full at once and the game moves on as if you pressed A (so skipping also turns *Autoplay* off, as A does).
+  - Skipping stops at the first unread line, at choices, deductions and other interactive screens, and at cross-examination testimony.
+  - Read lines are kept in `TyrionCuthbertImprovementsMod/seen_lines.txt`; lines read before this version are not in it yet.
+
+### Controller (*Navigation*)
+
+- **Right stick:** moves the selection like the left stick and the D-pad, wherever they do (menus, lists, the evidence grid, the investigation choice, dropdowns), including holding it to repeat. It reads the controller through XInput, as LT for skipping does; Steam Input (also on the Steam Deck) presents every controller that way.
+- **Investigations:** Start opens the menus from the Examine/Talk/Move/Present/Menus choice, as in dialogue; B acts as *Back* on the *Talk* screen and as *Cancel* on the *Move* screen. Going back to the choice keeps the option you used selected (after *Move* or loading a game, the game's default).
+- **Evidence menu:** Y presents the selected evidence (instead of RB), and the button icon shows Y. LB and RB switch between Clues, Spells and People, wrapping around.
+- **After saving:** once the save popup closes, the saved slot is selected again, so you can move to another slot or leave the menu with a single B.
+- **Hide GUI with R3:** pressing R3 again shows the hidden dialogue GUI again, and the dialogue goes on as usual. A and a click still show it too.
+
+Keyboard and mouse controls are unchanged.
+
+### Visibility (*Visibility*)
+
 - **Save/Load menu:** dates are shown as `YYYY-MM-DD HH:mm` (24-hour), and the most recently saved slot is named *Save #N (latest)*, with "(latest)" in gold italics.
-- **Pause when unfocused:** the game no longer reacts to input while another window has focus.
-- **Controller navigation (fixes a bug of the game):** moving the selection in a menu stays on that menu's visible buttons and wraps around within it, instead of jumping to hidden buttons behind it, where the highlight disappeared. The Save/Load slots (empty ones too) and the evidence items (as a grid, by row and column) wrap around. In deductions, A (or Enter) only advances dialogue shown over the sentence, e.g. after a wrong answer, instead of also pressing *Submit* behind it.
-- **Investigation shortcuts:** Start opens the menus from the Examine/Talk/Move/Present/Menus choice, as in dialogue, and B acts as *Back* on the *Talk* screen and as *Cancel* on the *Move* screen. Going back to the choice (from Examine, Talk, Move, Present or Menus) keeps the option you used selected, instead of the first one; after travelling with *Move* or loading a game, the game's default is selected.
-- **Right stick:** moves the selection like the left stick and the D-pad, wherever they do (menus, lists, the evidence grid, the investigation choice, dropdowns), including holding it to repeat. The left stick and the D-pad are unchanged. It reads the controller through XInput, as LT for skipping does: Steam Input (also on the Steam Deck) presents every controller that way.
-- **Hide GUI with R3:** R3 (the game's *Hide GUI*) hides the dialogue GUI as before, and pressing it again now shows it again, just as A does, so the dialogue goes on as usual. A and a click still show it too, as in the game.
-- **Evidence menu with a controller:** Y presents the selected evidence (instead of RB), and the button icon shows Y. LB and RB switch between Clues, Spells and People (wrapping around). Keyboard and mouse are unchanged.
-- **Autoplay delay:** with the game's *Autoplay* on, the mod waits longer after a line has finished before the next one starts: +1 s by default, from *Game default* up to +5 s in the Mod tab (*Autoplay Delay*), or up to 10 s in the config.
-- **Skip read text:** hold LT, Ctrl or the middle mouse button, or hold the mouse on the new *skip* button on the dialogue box (its icon shows LT with a controller), to skip lines you have already read, in this or any other save and playthrough. A skipped line is shown in full at once and the game moves on, as if you pressed A (so skipping also turns *Autoplay* off, as A does). Skipping stops at the first unread line, at choices, deductions and other interactive screens, and at cross-examination testimony. The mod keeps the read lines in `TyrionCuthbertImprovementsMod/seen_lines.txt`; lines read before this version are not in it yet.
-- **Psychological Profile after Move or loading (fixes a bug of the game):** in investigations, a person's *Psychological Profile* bar disappeared when you used *Move* to go elsewhere and came back, or when you loaded a save made while it was shown, and the game did not show it again, which could block progress. The mod now shows it again. The game's saves have no place for this bar, so the mod remembers which saves had it in `TyrionCuthbertImprovementsMod/psych_saves.txt`; saves made before this version are not in it.
+- **Selection border:** a gold border marks the selected Save/Load slot, evidence item and *OK*/*Cancel* button of a confirmation popup, following the selection by controller, keyboard and mouse.
+
+### Fixes for bugs of the game (*Game Fixes*)
+
+- **Controller navigation in menus:** the selection stays on the visible menu's buttons and wraps around within it, instead of jumping to hidden buttons behind it, where the highlight disappeared. The Save/Load slots (empty ones too) and the evidence items (as a grid, by row and column) wrap around.
+- **Deductions:** A (or Enter) only advances dialogue shown over the sentence, e.g. after a wrong answer, instead of also pressing *Submit* behind it.
+- **Text log:** the current line no longer disappears when you close the log.
+- **Psychological Profile after Move or loading:** in investigations, a person's *Psychological Profile* bar disappeared when you used *Move* to go elsewhere and came back, or loaded a save made while it was shown, which could block progress. The mod shows it again. The game's saves have no place for this bar, so the mod remembers which saves had it in `TyrionCuthbertImprovementsMod/psych_saves.txt`; saves made before this version are not in it.
+- **Menus during flashbacks:** the pause menu, the screens opened from it and the evidence menu are shown in colour instead of greyscale; the greyscale returns when they close.
+
+### Other
+
+- **Pause when unfocused** (*Pause in Background*): the game no longer reacts to input while another window has focus.
+- **Autoplay delay:** with the game's *Autoplay* on, the mod waits longer after a line has finished before the next one starts: +1 s by default, from *Game default* up to +5 s in the settings tab (*Autoplay Delay*), or up to 10 s in the config.
 - **In-game settings:** a *Mod* tab in the game's Settings menu, after *Workshop*, to change the mod's settings.
 
 The mod works at runtime: a small loader (`version.dll`) applies the changes in memory when the game starts. **No game file is modified**, save files are never touched, and Uninstall removes everything the mod added.
